@@ -12,8 +12,8 @@
 ![FX Intelligence office with one room per computer, agents at work and an approval request](docs/screenshots/fx-escritorio.png)
 
 <p align="center">
-  <img src="docs/screenshots/office.gif" width="640" alt="Animation of an FX Intelligence room: characters typing, subagents and activity bubbles" /><br />
-  <sub>Office animation rendered in demo mode (<code>?mock=1</code>).</sub>
+  <img src="docs/screenshots/demo.gif" width="800" alt="FX Intelligence demo: Directors, live office and Automations in demo mode" /><br />
+  <sub>30-second demo (<a href="docs/screenshots/demo.mp4">MP4 video</a>) rendered in demo mode (<code>?mock=1</code>) with fake data.</sub>
 </p>
 
 ## What it does

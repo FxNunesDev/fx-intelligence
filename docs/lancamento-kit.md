@@ -31,8 +31,9 @@ Dicas de captura:
 - Windows: Xbox Game Bar (`Win+G`) ou OBS Studio; para GIF curto, ShareX ou ScreenToGif.
 - Exporte um MP4 de até 30 s para YouTube/LinkedIn/X e um GIF de até ~8–10 MB para o topo do README.
 - Coloque legendas curtas em português (ou bilíngue) nos pontos principais — muita gente assiste sem som.
-- Se gravar um GIF novo, salve em `docs/screenshots/demo.gif` e adicione no topo do `README.md` com
-  `<img src="docs/screenshots/demo.gif" alt="Demonstração do FX Intelligence" />` (ou suba como MP4 e incorpore o vídeo).
+- Demo já incluída no repositório: `docs/screenshots/demo.gif` (30 s, 800 px) e `docs/screenshots/demo.mp4`
+  (1280×720, H.264), usados no `README.md` e na landing page. Para regravar, siga o roteiro acima; o MP4 também serve
+  para upload no LinkedIn, X e YouTube (legendas podem ser adicionadas na edição, se quiser).
 
 ## 2. Ajustes manuais que só o dono do repositório consegue fazer
 

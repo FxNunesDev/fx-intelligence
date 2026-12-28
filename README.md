@@ -20,8 +20,8 @@
 ![Escritório do FX Intelligence com salas por computador, agentes trabalhando e um pedido de aprovação](docs/screenshots/fx-escritorio.png)
 
 <p align="center">
-  <img src="docs/screenshots/office.gif" width="640" alt="Animação de uma sala do FX Intelligence: personagens digitando, subagentes e balões de atividade" /><br />
-  <sub>Animação do escritório gerada no modo de demonstração (<code>?mock=1</code>).</sub>
+  <img src="docs/screenshots/demo.gif" width="800" alt="Demonstração do FX Intelligence: Diretoria, escritório ao vivo e Automações no modo de demonstração" /><br />
+  <sub>Demonstração de 30 s (<a href="docs/screenshots/demo.mp4">vídeo em MP4</a>) gerada no modo <code>?mock=1</code>, com dados fictícios.</sub>
 </p>
 
 ## O problema
