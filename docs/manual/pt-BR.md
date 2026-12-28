@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="client/public/assets/brand/logo-mark@4x.png" width="96" alt="Logo do Habblaud: um pequeno prédio em pixel art" />
+  <img src="../../client/public/assets/brand/logo-mark@4x.png" width="96" alt="Logo do FX Intelligence: um pequeno prédio em pixel art" />
 </p>
 
-<h1 align="center">Habblaud</h1>
+<h1 align="center">FX Intelligence</h1>
 
 <p align="center">
   <b>O escritório virtual dos seus agentes do Claude Code (e do Codex).</b><br />
   Cada projeto vira uma sala, cada agente vira um personagem em pixel art que mostra, em tempo real, o que está fazendo.
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>Português</b> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
+<p align="center"><a href="en.md">English</a> · <b>Português</b> · <a href="es.md">Español</a> · <a href="fr.md">Français</a></p>
 
 <p align="center">
   <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-%E2%89%A522.12-5fa04e?logo=node.js&logoColor=white" />
@@ -20,13 +20,17 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/office.gif" width="820" alt="Animação de uma sala do Habblaud: personagens digitando nas mesas, subagentes com crachá e balões de atividade" />
+  <img src="../screenshots/office.gif" width="820" alt="Animação de uma sala do FX Intelligence: personagens digitando nas mesas, subagentes com crachá e balões de atividade" />
 </p>
 
 ---
 
+> **Manual das funções herdadas do Habblaud 1.0.5**, com a marca FX Intelligence. O que esta distribuição acrescenta,
+> e o que ela acessa na rede, está no [README](../../README.md) e em [ARQUITETURA.md](../ARQUITETURA.md).
+> As imagens deste manual são da interface original.
+
 Você abre o Claude Code em vários projetos, dispara subagentes, deixa tarefas rodando… e perde a noção de quem está
-fazendo o quê. O **Habblaud** transforma isso num escritório que dá para entender de relance: quem está digitando,
+fazendo o quê. O **FX Intelligence** transforma isso num escritório que dá para entender de relance: quem está digitando,
 quem levantou a mão porque **precisa de você**, quem entregou o trabalho e foi embora, quem foi tomar um café
 enquanto espera a próxima instrução — e quanto de cada conta você já gastou na sessão de 5 horas e na semana.
 
@@ -35,7 +39,8 @@ eles veem futebol juntos no lounge, jogam videogame e ping-pong, fofocam na copa
 moedinhas no jokenpô. Veja em [Vida social](#vida-social).
 
 Tudo roda na sua máquina, lendo os arquivos que o próprio Claude Code já grava (e só as linhas `alias` do seu shell,
-para dar a letra de cada conta). Nada sai do computador: o Habblaud não lê credenciais nem faz chamadas externas.
+para dar a letra de cada conta). O que sai do computador está no
+[README](../../README.md#privacidade-e-segurança).
 
 ## Sumário
 
@@ -44,7 +49,7 @@ para dar a letra de cada conta). Nada sai do computador: o Habblaud não lê cre
 - [Como usar](#como-usar)
 - [Contas e uso (5 horas e semanal)](#contas-e-uso-5-horas-e-semanal)
 - [Configuração](#configuração)
-- [Habblaud World](#habblaud-world)
+- [FX World](#fx-world)
 - [Como funciona](#como-funciona)
 - [Privacidade e segurança](#privacidade-e-segurança)
 - [Desenvolvimento](#desenvolvimento)
@@ -59,12 +64,12 @@ para dar a letra de cada conta). Nada sai do computador: o Habblaud não lê cre
 ganha a sua sala ao longo do corredor. No topo, os contadores e o uso de cada conta; à esquerda, as salas e os
 agentes; embaixo, o feed de atividade.
 
-![Visão geral do Habblaud: prédio com recepção, copa, banheiros, lounge e salas de projeto; barra lateral com salas e agentes; uso das contas no topo; feed de atividade embaixo](docs/screenshots/overview.png)
+![Visão geral do FX Intelligence: prédio com recepção, copa, banheiros, lounge e salas de projeto; barra lateral com salas e agentes; uso das contas no topo; feed de atividade embaixo](../screenshots/overview.png)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/agent-details.png" alt="Gaveta de detalhes de um agente com tarefas, subagentes, linha do tempo e estatísticas" /></td>
-    <td width="50%"><img src="docs/screenshots/night.png" alt="O escritório à noite, com postes acesos e salas iluminadas" /></td>
+    <td width="50%"><img src="../screenshots/agent-details.png" alt="Gaveta de detalhes de um agente com tarefas, subagentes, linha do tempo e estatísticas" /></td>
+    <td width="50%"><img src="../screenshots/night.png" alt="O escritório à noite, com postes acesos e salas iluminadas" /></td>
   </tr>
   <tr>
     <td><b>Detalhes do agente:</b> atividade atual, tarefas com progresso, subagentes, linha do tempo e estatísticas.</td>
@@ -74,7 +79,7 @@ agentes; embaixo, o feed de atividade.
 
 <table>
   <tr>
-    <td width="42%"><img src="docs/screenshots/collab.png" alt="Subagente entregando o resultado ao agente principal enquanto outra agente pede permissão" /></td>
+    <td width="42%"><img src="../screenshots/collab.png" alt="Subagente entregando o resultado ao agente principal enquanto outra agente pede permissão" /></td>
     <td width="58%">
       <b>Colaboração à vista.</b> Subagentes são colegas com nome próprio e crachá: chegam pelo elevador, trabalham na
       sala do projeto e, ao terminar, vão até o agente que os chamou entregar o resultado (📦) antes de ir embora.<br /><br />
@@ -95,7 +100,7 @@ agentes; embaixo, o feed de atividade.
       25 min cochila. Quando o comando termina, levanta e comemora com confete — ou ganha uma nuvem de chuva, se
       falhou. Na lista lateral e nos detalhes, um cronômetro mostra há quanto tempo cada comando está rodando.
     </td>
-    <td width="42%"><img src="docs/screenshots/shell-wait.png" alt="Agente comendo pipoca na mesa, com uma ampulheta sobre a cabeça e o balão 'Rodar a suíte de testes · 1 min'; na fileira da frente, uma colega espera há mais tempo, com teia de aranha na cadeira e o terminal mostrando o progresso" /></td>
+    <td width="42%"><img src="../screenshots/shell-wait.png" alt="Agente comendo pipoca na mesa, com uma ampulheta sobre a cabeça e o balão 'Rodar a suíte de testes · 1 min'; na fileira da frente, uma colega espera há mais tempo, com teia de aranha na cadeira e o terminal mostrando o progresso" /></td>
   </tr>
 </table>
 
@@ -106,11 +111,11 @@ ela, e o endereço antigo apaga e é desmontado. Assim o prédio não fica com b
 
 | 1. A sala é montada, ainda apagada | 2. Alguém acende a luz e todos trabalham | 3. O último sai e apaga a luz | 4. A sala vira jardim |
 | --- | --- | --- | --- |
-| ![Sala sendo montada, com os móveis aparecendo e a luz apagada](docs/screenshots/lifecycle-1.png) | ![Sala acesa com três agentes trabalhando nas mesas](docs/screenshots/lifecycle-2.png) | ![Sala com a luz apagada e os móveis ainda no lugar, depois que todos saíram](docs/screenshots/lifecycle-3.png) | ![O lote da sala transformado em jardim](docs/screenshots/lifecycle-4.png) |
+| ![Sala sendo montada, com os móveis aparecendo e a luz apagada](../screenshots/lifecycle-1.png) | ![Sala acesa com três agentes trabalhando nas mesas](../screenshots/lifecycle-2.png) | ![Sala com a luz apagada e os móveis ainda no lugar, depois que todos saíram](../screenshots/lifecycle-3.png) | ![O lote da sala transformado em jardim](../screenshots/lifecycle-4.png) |
 
 <table>
   <tr>
-    <td width="34%"><img src="docs/screenshots/mobile.png" alt="Habblaud no celular, com o uso das contas no topo" /></td>
+    <td width="34%"><img src="../screenshots/mobile.png" alt="FX Intelligence no celular, com o uso das contas no topo" /></td>
     <td>
       <b>Também no celular.</b> A interface se adapta a telas pequenas: o uso das contas fica no topo, a lista de
       salas vira uma gaveta e os detalhes abrem de baixo para cima. Veja como liberar o acesso pela rede local em
@@ -134,15 +139,15 @@ ela, e o endereço antigo apaga e é desmontado. Assim o prédio não fica com b
 ### 1. Baixe o projeto
 
 ```bash
-git clone https://github.com/marmottajr/habblaud.git
-cd habblaud
+git clone https://github.com/FxNunesDev/fx-intelligence.git
+cd fx-intelligence
 npm install
 ```
 
-> O `npm install` só baixa ferramentas de compilação (Vite, TypeScript, tsx…). O servidor do Habblaud não tem
+> O `npm install` só baixa ferramentas de compilação (Vite, TypeScript, tsx…). O servidor do FX Intelligence não tem
 > dependências de runtime: usa só módulos nativos do Node.
 
-### 2. Suba o Habblaud
+### 2. Suba o FX Intelligence
 
 **Opção A — Docker (recomendado para deixar sempre ligado)**
 
@@ -164,7 +169,7 @@ Abra **http://localhost:4747**. Para desenvolver, use `npm run dev` (servidor + 
 
 Agora abra o Claude Code em qualquer projeto e veja o seu agente chegar pelo elevador. 🎉
 
-### 3. Instale o mod do Habblaud no Claude Code (recomendado)
+### 3. Instale o mod do FX Intelligence no Claude Code (recomendado)
 
 ```bash
 npm run mod:install                        # o mod e os plugins de permissões e de mensagens, em cada conta
@@ -172,20 +177,20 @@ npm run mod:install -- --sem-permissoes    # sem responder permissões e pergunt
 npm run mod:install -- --sem-mensagens     # sem mandar mensagens aos agentes pelo escritório
 ```
 
-O Habblaud traz um [mod](https://code.claude.com/docs/en/plugins/mods/overview) (um plugin que roda dentro do
+O FX Intelligence traz um [mod](https://code.claude.com/docs/en/plugins/mods/overview) (um plugin que roda dentro do
 Claude Code) e o instala em cada conta, pelo próprio `claude plugin`, a partir desta pasta. Com ele:
 
-- o **uso de 5 horas e semanal** de cada conta aparece ao vivo no Habblaud;
+- o **uso de 5 horas e semanal** de cada conta aparece ao vivo no FX Intelligence;
 - o terminal mostra uma linha quando **outra sessão precisa de você** (permissão ou resposta);
-- o comando **`/habblaud`** passa a existir no Claude Code;
+- o comando **`/fx-intelligence`** passa a existir no Claude Code;
 - dá para **aprovar ou recusar pelo escritório** os pedidos de permissão ("Do you want to…") e **responder as
-  perguntas** do agente, com o plugin `habblaud-permissoes` (veja [Responder pelo escritório](#responder-pelo-escritório));
+  perguntas** do agente, com o plugin `fx-intelligence-permissoes` (veja [Responder pelo escritório](#responder-pelo-escritório));
 - dá para **mandar mensagens** ao agente pelo escritório, como se você digitasse no terminal dele, com o plugin
-  `habblaud-mensagens` (veja [Mandar mensagens](#mandar-mensagens)).
+  `fx-intelligence-mensagens` (veja [Mandar mensagens](#mandar-mensagens)).
 
 Precisa do **Claude Code 2.1.287 ou mais novo** (`claude --version`). O mod roda dentro de cada sessão, com as suas
-permissões, e acessa só o que está listado em [`mod/README.md`](mod/README.md); para conferir sem rodar nada,
-`claude plugin validate mod/habblaud` mostra os eventos que ele trata e as chamadas que faz. Sessões já abertas
+permissões, e acessa só o que está listado em [`mod/README.md`](../../mod/README.md); para conferir sem rodar nada,
+`claude plugin validate mod/fx-intelligence` mostra os eventos que ele trata e as chamadas que faz. Sessões já abertas
 carregam o mod com `/reload-plugins` (ou ao reabrir). Se a conta tinha o jeito antigo (abaixo), o `mod:install` tira o
 tap e o hook do `settings.json` (com backup), porque o mod faz o mesmo. Confira com `npm run mod:status`; para
 desfazer: `npm run mod:uninstall`.
@@ -217,38 +222,42 @@ não ficarem dois capturando o uso ou respondendo o mesmo pedido.
 
 Se você também usa o **Codex** da OpenAI (a CLI `codex` ou o app), as sessões dele entram no mesmo escritório: cada
 projeto é uma sala — a mesma sala do Claude Code, quando os dois estão abertos no mesmo projeto — e cada sessão, um
-personagem com o selo **CODEX**. O Habblaud acha sozinho a pasta do Codex (`~/.codex`, `CODEX_HOME` ou `~/.codex*`) e
+personagem com o selo **CODEX**. O FX Intelligence acha sozinho a pasta do Codex (`~/.codex`, `CODEX_HOME` ou `~/.codex*`) e
 lê as conversas, sem instalar nada. Para ver o Codex **ao vivo** (o que está fazendo agora, quem precisa de você) e
 aprovar comandos pelo escritório, instale os hooks:
 
 ```bash
-npm run codex:install      # acrescenta os hooks do Habblaud em ~/.codex/hooks.json (backup antes; os outros ficam)
+npm run codex:install      # acrescenta os hooks do FX Intelligence em ~/.codex/hooks.json (backup antes; os outros ficam)
 npm run codex:status       # confere
 ```
 
-Depois, **abra o Codex e aprove os hooks do Habblaud em `/hooks`**: o Codex só roda um hook novo depois que você o
-aprova (o Habblaud nunca grava essa aprovação). Com o Habblaud no Docker, para mandar mensagens às sessões do Codex
+Depois, **abra o Codex e aprove os hooks do FX Intelligence em `/hooks`**: o Codex só roda um hook novo depois que você o
+aprova (o FX Intelligence nunca grava essa aprovação). Com o FX Intelligence no Docker, para mandar mensagens às sessões do Codex
 deixe também `npm run codex:bridge` rodando no Mac (veja [Codex](#codex)).
 
 
 ### 5. OpenCode no escritório (opcional)
 
-Se você usa o [OpenCode](https://opencode.ai) como servidor (`opencode serve`), as sessões dele entram no escritório como agentes principais (na sala da pasta do projeto), e os subagentes, como subagentes do principal. Para ligar, defina `HABBLAUD_OPENCODE_URL` (por exemplo `http://127.0.0.1:4096`) e, se o servidor tiver senha, `HABBLAUD_OPENCODE_PASSWORD_FILE` (ou `HABBLAUD_OPENCODE_PASSWORD`); veja [Configuração](#configuração). Por enquanto o Habblaud só lê do servidor. Quando ele some, os agentes saem do escritório e voltam quando ele volta. Ainda não está no Docker: use o modo Node.
+Se você usa o [OpenCode](https://opencode.ai) como servidor (`opencode serve`), as sessões dele entram no escritório como agentes principais (na sala da pasta do projeto), e os subagentes, como subagentes do principal. Para ligar, defina `FX_OPENCODE_URL` (por exemplo `http://127.0.0.1:4096`) e, se o servidor tiver senha, `FX_OPENCODE_PASSWORD_FILE` (ou `FX_OPENCODE_PASSWORD`); veja [Configuração](#configuração). Nesta distribuição FX, o seletor pode carregar o catálogo, escolher modelo e enviar mensagem a uma sessão OpenCode observada. Só libera modelos com custo de entrada e saída explicitamente zero. Ainda não está no Docker: use o modo Node.
+
+### Computadores Tailscale na distribuição FX
+
+O botão **Computadores da rede Tailscale** consulta `tailscale status --json` no próprio Windows, em modo somente leitura. A lista não inicia agentes remotamente. Para isso, cada computador remoto precisa de um FX Worker pareado. Veja [ARQUITETURA.md](../ARQUITETURA.md).
 
 O `codex` no terminal, que roda as sessões num servidor em segundo plano (o daemon do app-server), também pode ser
-aprovado pelo escritório **sem os hooks**, pelo canal paralelo, com o Habblaud no modo Node (veja [Codex](#codex)).
+aprovado pelo escritório **sem os hooks**, pelo canal paralelo, com o FX Intelligence no modo Node (veja [Codex](#codex)).
 
 ### Abrir no celular (opcional)
 
-Por padrão o Habblaud só aceita conexões do próprio computador. Para abrir no celular (no mesmo Wi-Fi), com Docker:
+Por padrão o FX Intelligence só aceita conexões do próprio computador. Para abrir no celular (no mesmo Wi-Fi), com Docker:
 
 ```bash
-printf 'HABBLAUD_BIND=0.0.0.0\n' > .env
+printf 'FX_BIND=0.0.0.0\n' > .env
 npm run docker:up -- --no-build
 ```
 
 Depois abra `http://<ip-do-computador>:4747` no celular (no macOS: `ipconfig getifaddr en0`; se vier vazio,
-`ipconfig getifaddr en1`). No modo Node, use `HABBLAUD_HOST=0.0.0.0 npm start`.
+`ipconfig getifaddr en1`). No modo Node, use `FX_HOST=0.0.0.0 npm start`.
 
 > ⚠️ Com isso, qualquer aparelho da rede vê a atividade dos agentes (comandos, arquivos, títulos das sessões). Use
 > só em redes de confiança. O [terminal](#terminal) (e com ele responder e mandar mensagens pelo escritório) fica
@@ -267,9 +276,9 @@ npm run docker:up
 ```
 
 O `remote:setup` grava no `.env` só o **hash** da senha (scrypt), cria uma CA local e o certificado do servidor em
-`~/.habblaud/remote-tls` e deixa um serviço anunciando `<nome>.local` na rede (mDNS; LaunchAgent no macOS, systemd no
+`~/.fx-intelligence/remote-tls` e deixa um serviço anunciando `<nome>.local` na rede (mDNS; LaunchAgent no macOS, systemd no
 Linux). Abra `https://<nome>.local` no celular (com `:4748` se a porta 443 estava ocupada). Na primeira vez, aceite o
-aviso, toque em **Instale o certificado do Habblaud** e confie nele (iPhone: Ajustes › Perfil Baixado › Instalar e
+aviso, toque em **Instale o certificado do FX Intelligence** e confie nele (iPhone: Ajustes › Perfil Baixado › Instalar e
 depois Ajustes › Geral › Sobre › Ajustes de Confiança de Certificados; Android: Segurança › Criptografia e
 credenciais › Instalar certificado › Certificado de CA), conferindo a impressão digital que o setup mostrou.
 
@@ -281,25 +290,25 @@ No Windows não há serviço automático de anúncio `.local`: use o IP do compu
   próprio cria uma CA nova (instale o certificado de novo no celular). A chave da CA nunca vai para o container.
 - **Endereço próprio** (ex.: `meuclaude.home`): entra no certificado, mas o celular só o encontra com uma entrada no
   DNS do roteador apontando para o IP do computador. O `<nome>.local` funciona sem configurar nada.
-- **O que o celular pode fazer:** por padrão, aprovar e recusar pedidos de permissão. `HABBLAUD_REMOTE_ALLOW` no
+- **O que o celular pode fazer:** por padrão, aprovar e recusar pedidos de permissão. `FX_REMOTE_ALLOW` no
   `.env` aceita `permissions`, `messages`, `terminal` e `spawn`, separados por vírgula, ou `none` (só ver). O
   terminal interativo nunca funciona pelo celular.
 - **Entregas** (celular, com `terminal` liberado): o botão da caixinha no topo lista o que cada agente terminou, com
   resumo e anexos (prints, PDFs, arquivos que ele mandou) que abrem com um toque.
 - **Novo agente** (botão **+**): começa uma sessão do Claude Code em segundo plano no computador (`claude --bg`, na
-  pasta escolhida), que aparece no escritório e recebe mensagens e pedidos de permissão pelo Habblaud. Numa pasta que
+  pasta escolhida), que aparece no escritório e recebe mensagens e pedidos de permissão pelo FX Intelligence. Numa pasta que
   o Claude Code ainda não conhece, abre a tela de sessão nova do app do Claude preenchida, e você aperta Enter lá.
-  **Vem desligado:** precisa de `HABBLAUD_PTY=1` (a mesma liberação do
+  **Vem desligado:** precisa de `FX_PTY=1` (a mesma liberação do
   [terminal interativo](#terminal-interativo-assumir-nova-sessão-e-encerrar); no Docker, ponha no `.env` e deixe o
-  `npm run codex:bridge` rodando no computador) e, pelo celular, também de `spawn` no `HABBLAUD_REMOTE_ALLOW`.
+  `npm run codex:bridge` rodando no computador) e, pelo celular, também de `spawn` no `FX_REMOTE_ALLOW`.
 - **Ditado** (no Novo agente e na caixa de mensagem): precisa de `whisper-cli` e `ffmpeg` (`brew install whisper-cpp
   ffmpeg`) e de um modelo multilíngue em `~/.local/share/whisper/` (`ggml-small.bin` acerta mais que o
   `ggml-base.bin`; os `.en` só entendem inglês). Sem eles o botão Ditar não aparece. A voz não sai do computador.
-  `HABBLAUD_WHISPER_BIN`, `HABBLAUD_FFMPEG_BIN`, `HABBLAUD_WHISPER_MODEL` e `HABBLAUD_DICTATION_LANGS` (padrão
+  `FX_WHISPER_BIN`, `FX_FFMPEG_BIN`, `FX_WHISPER_MODEL` e `FX_DICTATION_LANGS` (padrão
   `pt,en`) ajustam.
 - **Fora de casa (Tailscale):** com o Tailscale no computador e no celular, `tailscale serve --bg --https=443
   https+insecure://127.0.0.1:443` publica a porta remota (com login) só para os seus aparelhos, com certificado válido
-  em `https://<computador>.<tailnet>.ts.net`; ponha esse nome em `HABBLAUD_ALLOWED_HOSTS`. Aponte sempre para a porta
+  em `https://<computador>.<tailnet>.ts.net`; ponha esse nome em `FX_ALLOWED_HOSTS`. Aponte sempre para a porta
   remota, nunca para a 4747 (que não pede login).
 - **Sessão:** 30 dias; trocar a senha (rodar o setup de novo) derruba todas, e **Configurações › Acesso pelo celular ›
   Sair** encerra a daquele aparelho. Depois de 5 senhas erradas seguidas do mesmo endereço, cada nova tentativa desse endereço espera de 1 s até 5 min; as senhas erradas de um endereço nunca atrasam outro, e cerca de 60 senhas erradas em 5 min somando todos os endereços pausam todo login até a janela acabar.
@@ -307,28 +316,28 @@ No Windows não há serviço automático de anúncio `.local`: use o IP do compu
   vencer, com a mesma CA (o celular segue confiando); o servidor troca o certificado sem reiniciar.
 - **Desligar:** `npm run remote:setup -- --off` e `npm run docker:up`.
 
-Sem HTTPS a porta remota não sobe; `HABBLAUD_REMOTE_INSECURE_HTTP=1` força HTTP puro (senha e cookie à vista na
-rede). No modo Node: `HABBLAUD_REMOTE_PORT` e `HABBLAUD_REMOTE_HOST` (padrão `0.0.0.0:4748`) e
-`HABBLAUD_REMOTE_TLS_DIR` (padrão `~/.habblaud/remote-tls/server`).
+Sem HTTPS a porta remota não sobe; `FX_REMOTE_INSECURE_HTTP=1` força HTTP puro (senha e cookie à vista na
+rede). No modo Node: `FX_REMOTE_PORT` e `FX_REMOTE_HOST` (padrão `0.0.0.0:4748`) e
+`FX_REMOTE_TLS_DIR` (padrão `~/.fx-intelligence/remote-tls/server`).
 
-Atrás de um proxy reverso (ex.: Traefik terminando o HTTPS), `HABBLAUD_REMOTE_TRUST_PROXY=<ip>[,<ip>...]` (os IPs exatos do proxy **como o Habblaud os vê**; sem máscara) faz o freio do login usar o endereço real do cliente (`X-Forwarded-For`) e o cookie ganhar `Secure` quando o proxy fala HTTPS (`X-Forwarded-Proto: https`). Sem a variável, os dois cabeçalhos são ignorados, porque qualquer cliente os escreve, e todos os clientes atrás do proxy dividem o mesmo freio.
+Atrás de um proxy reverso (ex.: Traefik terminando o HTTPS), `FX_REMOTE_TRUST_PROXY=<ip>[,<ip>...]` (os IPs exatos do proxy **como o FX Intelligence os vê**; sem máscara) faz o freio do login usar o endereço real do cliente (`X-Forwarded-For`) e o cookie ganhar `Secure` quando o proxy fala HTTPS (`X-Forwarded-Proto: https`). Sem a variável, os dois cabeçalhos são ignorados, porque qualquer cliente os escreve, e todos os clientes atrás do proxy dividem o mesmo freio.
 
 ### Rodar como serviço (Linux e WSL)
 
-No Linux, ou no WSL com systemd ligado, o Habblaud pode rodar como serviço de usuário: o escritório sobe com a sessão, sem terminal aberto. Antes, rode `npm run build` (o serviço usa o `dist/`, igual ao `npm start`).
+No Linux, ou no WSL com systemd ligado, o FX Intelligence pode rodar como serviço de usuário: o escritório sobe com a sessão, sem terminal aberto. Antes, rode `npm run build` (o serviço usa o `dist/`, igual ao `npm start`).
 
 ```bash
 npm run build
-npm run service:install     # grava ~/.config/systemd/user/habblaud.service e liga o serviço
+npm run service:install     # grava ~/.config/systemd/user/fx-intelligence.service e liga o serviço
 npm run service:status      # se está ligado no boot, rodando e o linger
 npm run service:uninstall   # desliga o serviço e apaga a unidade
 ```
 
 As opções vão depois de `--`, por exemplo `npm run service:install -- --port 5000`; sem o `--`, o npm consome `--force` e `--dry-run`.
 
-Opções: `--port <n>` (outra porta que não a 4747), `--dry-run` (mostra o que mudaria sem gravar nada, no install e no uninstall) e `--force` (troca ou apaga um `habblaud.service` feito à mão). A unidade usa o `node` que rodou a instalação, esta pasta e o seu `PATH` (assim o servidor acha `claude` e `codex`). Como o `npm start`, o serviço não lê o `.env`, e também não herda variáveis exportadas no shell (como `HABBLAUD_LANG` ou `HABBLAUD_CLAUDE_DIRS` no `~/.bashrc`). Para a porta, use `--port`.
+Opções: `--port <n>` (outra porta que não a 4747), `--dry-run` (mostra o que mudaria sem gravar nada, no install e no uninstall) e `--force` (troca ou apaga um `fx-intelligence.service` feito à mão). A unidade usa o `node` que rodou a instalação, esta pasta e o seu `PATH` (assim o servidor acha `claude` e `codex`). Como o `npm start`, o serviço não lê o `.env`, e também não herda variáveis exportadas no shell (como `FX_LANG` ou `FX_CLAUDE_DIRS` no `~/.bashrc`). Para a porta, use `--port`.
 
-Se o serviço não subir (por exemplo, a porta já ocupada por um `npm start` aberto), veja `npm run service:status` e `journalctl --user -u habblaud`.
+Se o serviço não subir (por exemplo, a porta já ocupada por um `npm start` aberto), veja `npm run service:status` e `journalctl --user -u fx-intelligence`.
 
 No WSL, o systemd precisa estar ligado em `/etc/wsl.conf`:
 
@@ -341,15 +350,15 @@ Depois, rode `wsl --shutdown` no Windows.
 
 > **Linger:** um serviço de usuário para quando a última sessão fecha. Para ele subir no boot e seguir ligado sem login, rode você mesmo `loginctl enable-linger $USER` (o instalador só mostra a dica).
 
-**Depois de um `git pull`:** o serviço continua com o `dist/` antigo. Rode `npm install`, `npm run build` e `systemctl --user restart habblaud`.
+**Depois de um `git pull`:** o serviço continua com o `dist/` antigo. Rode `npm install`, `npm run build` e `systemctl --user restart fx-intelligence`.
 
 ### Atualizar
 
 A versão em uso aparece na barra superior, ao lado de "Conectado", e em **Configurações › Sobre**. A cada 6 horas o
-Habblaud confere no GitHub se saiu uma versão nova (as [releases](https://github.com/marmottajr/habblaud/releases)
+FX Intelligence confere no GitHub se saiu uma versão nova (as [releases](https://github.com/FxNunesDev/fx-intelligence/releases)
 deste repositório). Quando sai, aparece o selo verde **Nova versão** no lugar do número, com um aviso e um ponto no
 botão de configurações. Em **Sobre** ficam o link do que mudou e o botão **Verificar agora** (as notas de cada
-versão também estão no [`CHANGELOG.md`](CHANGELOG.md)). Para atualizar:
+versão também estão no [`CHANGELOG.md`](../../CHANGELOG.md)). Para atualizar:
 
 ```bash
 git pull
@@ -363,15 +372,15 @@ npm run docker:up        # ou: npm run build && npm start (e depois npm run mod:
 
 O `docker:up` também atualiza o mod nas contas em que ele já está instalado, instala nas que ainda não o têm (para pular: `--no-mod`) e avisa:
 "Mod atualizado para 0.3.0 na Conta D; sessões abertas: /reload-plugins". No modo Node, rode `npm run mod:install`
-depois de atualizar. Para não consultar o GitHub, use `HABBLAUD_UPDATE_CHECK=0` (no `.env`, para o Docker).
+depois de atualizar. Para não consultar o GitHub, use `FX_UPDATE_CHECK=0` (no `.env`, para o Docker).
 
 #### Vindo do CodeTown
 
-O Habblaud se chamava **CodeTown** até a 0.3.2. Depois do `git pull`, rode uma vez:
+O FX Intelligence se chamava **CodeTown** até a 0.3.2. Depois do `git pull`, rode uma vez:
 
 ```bash
 npm install
-npm run mod:install      # troca o marketplace e os plugins codetown pelos habblaud, em cada conta
+npm run mod:install      # troca o marketplace e os plugins codetown pelos fx-intelligence, em cada conta
 npm run docker:up        # tira o container codetown e copia os dados do volume antigo para o novo
 ```
 
@@ -379,12 +388,12 @@ npm run docker:up        # tira o container codetown e copia os dados do volume 
   `mod/codetown*` mudaram de nome). O `docker:up` avisa, mas não troca sozinho.
 - **Docker:** o volume antigo (`codetown_codetown-data`) fica intacto. Depois de conferir que os nomes dos personagens
   vieram, apague-o com `docker volume rm codetown_codetown-data`, e a imagem antiga com `docker image rm codetown:local`.
-- **Pasta local:** `~/.codetown` vira `~/.habblaud` sozinha (no servidor, no `docker:up` e no `mod:install`).
+- **Pasta local:** `~/.codetown` vira `~/.fx-intelligence` sozinha (no servidor, no `docker:up` e no `mod:install`).
 - **Navegador:** preferências e moedinhas passam para as chaves novas na primeira vez que a página abre.
-- **Variáveis:** as `CODETOWN_*` não valem mais; renomeie para `HABBLAUD_*` no `.env` (ex.: `HABBLAUD_BIND`). O
+- **Variáveis:** as `CODETOWN_*` não valem mais; renomeie para `FX_*` no `.env` (ex.: `FX_BIND`). O
   servidor e o `docker:up` avisam quando acham uma antiga.
-- **Repositório:** agora é `github.com/marmottajr/habblaud` (o GitHub redireciona o endereço antigo). Para acertar o
-  clone: `git remote set-url origin https://github.com/marmottajr/habblaud.git`. A pasta local pode continuar com o
+- **Repositório:** agora é `github.com/FxNunesDev/fx-intelligence` (o GitHub redireciona o endereço antigo). Para acertar o
+  clone: `git remote set-url origin https://github.com/FxNunesDev/fx-intelligence.git`. A pasta local pode continuar com o
   nome antigo.
 - Backups do `settings.json` feitos antes da troca continuam com o nome `settings.json.codetown-backup-<data>`.
 
@@ -392,18 +401,18 @@ npm run docker:up        # tira o container codetown e copia os dados do volume 
 
 ```bash
 npm run mod:uninstall                       # tira o mod, os plugins de permissões e de mensagens e o marketplace
-npm run codex:uninstall                     # tira os hooks do Habblaud do Codex (os outros ficam)
+npm run codex:uninstall                     # tira os hooks do FX Intelligence do Codex (os outros ficam)
 npm run docker:down                         # para o container
-docker volume rm habblaud_habblaud-data     # apaga os dados do container (nomes, salas, linha do tempo e estatísticas)
-docker image rm habblaud:local              # apaga a imagem
-rm -rf ~/.habblaud                          # apaga os dados locais (uso capturado, nomes, salas, linha do tempo e estatísticas)
+docker volume rm fx-intelligence_fx-intelligence-data     # apaga os dados do container (nomes, salas, linha do tempo e estatísticas)
+docker image rm fx-intelligence:local              # apaga a imagem
+rm -rf ~/.fx-intelligence                          # apaga os dados locais (uso capturado, nomes, salas, linha do tempo e estatísticas)
 ```
 
 Depois é só apagar a pasta do projeto — rode o `mod:uninstall` **antes**, senão o Claude Code das contas passa a
 reclamar do marketplace que sumiu. Se você usou o jeito antigo, rode também `npm run usage:uninstall` (devolve o
 statusline original) e `npm run hooks:uninstall` (tira o hook de permissão); sem eles, o statusline das contas passa
 a dar erro (e o hook, a falhar em silêncio). O `mod:install`, que tira o tap e o hook antigos, e os instaladores e
-desinstaladores antigos deixam cópias `settings.json.habblaud-backup-<data>` na pasta de cada conta (ex.:
+desinstaladores antigos deixam cópias `settings.json.fx-intelligence-backup-<data>` na pasta de cada conta (ex.:
 `~/.claude/`); apague-as se não precisar mais.
 
 ## Como usar
@@ -458,8 +467,8 @@ as atividades e as animações dos agentes. O ciclo dia/noite continua sendo uma
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/seasonal-christmas.png" alt="Escritório no tema Natal: árvores com presentes nos cantos das salas, guirlandas e luzes nas paredes, tapetes vermelhos e personagens de gorro" /></td>
-    <td width="50%"><img src="docs/screenshots/seasonal-halloween.png" alt="Escritório no tema Halloween: abóboras e fantasmas no lugar das plantas, teias e morcegos nas paredes, tapetes roxos e personagens fantasiados" /></td>
+    <td width="50%"><img src="../screenshots/seasonal-christmas.png" alt="Escritório no tema Natal: árvores com presentes nos cantos das salas, guirlandas e luzes nas paredes, tapetes vermelhos e personagens de gorro" /></td>
+    <td width="50%"><img src="../screenshots/seasonal-halloween.png" alt="Escritório no tema Halloween: abóboras e fantasmas no lugar das plantas, teias e morcegos nas paredes, tapetes roxos e personagens fantasiados" /></td>
   </tr>
 </table>
 
@@ -467,9 +476,9 @@ as atividades e as animações dos agentes. O ciclo dia/noite continua sendo uma
 
 A interface está em **português, inglês, espanhol e francês**. Ela segue o idioma do navegador; em
 **Configurações › Idioma** dá para fixar um (a escolha fica salva neste navegador). Os textos que o servidor monta
-(atividades, avisos, terminal, logs e os scripts de instalação) seguem `HABBLAUD_LANG` e, sem ele, o idioma do
+(atividades, avisos, terminal, logs e os scripts de instalação) seguem `FX_LANG` e, sem ele, o idioma do
 sistema, menos o inglês: muita máquina e todo container vêm em inglês por padrão, mesmo para quem usa outra língua.
-Para o servidor em inglês, defina `HABBLAUD_LANG=en` (no Docker, no `.env`). Um texto sem tradução aparece em
+Para o servidor em inglês, defina `FX_LANG=en` (no Docker, no `.env`). Um texto sem tradução aparece em
 português.
 
 ### Dia, noite e sons
@@ -507,14 +516,14 @@ estiver ocupado, entra quando ele terminar o que está fazendo. Subagentes e ses
   por dia, com busca por título, projeto ou conta. Uma sessão encerrada abre no terminal com projeto, título e data no
   cabeçalho e "Sessão encerrada às …" no rodapé; uma sessão ainda aberta abre o terminal ao vivo do agente.
 
-Como o terminal (e o histórico) mostra a conversa inteira, ele só existe quando o Habblaud está acessível **apenas pelo
+Como o terminal (e o histórico) mostra a conversa inteira, ele só existe quando o FX Intelligence está acessível **apenas pelo
 próprio computador** (o padrão) e só abre por `http://localhost` ou `http://127.0.0.1`. Com a porta liberada para a rede
-(`HABBLAUD_BIND=0.0.0.0` ou `HABBLAUD_HOST=0.0.0.0`), ele fica desligado. Detalhes em
+(`FX_BIND=0.0.0.0` ou `FX_HOST=0.0.0.0`), ele fica desligado. Detalhes em
 [Privacidade e segurança](#privacidade-e-segurança).
 
 ### Terminal interativo (assumir, nova sessão e encerrar)
 
-Com `HABBLAUD_PTY=1` e rodando com `npm start` (fora do Docker), a janela de terminal de cada agente principal é
+Com `FX_PTY=1` e rodando com `npm start` (fora do Docker), a janela de terminal de cada agente principal é
 interativa: o botão **Abrir terminal** da gaveta, o atalho ao lado de cada agente na lista lateral ou a tecla `T`
 abrem a mesma janela, com abas para os outros agentes do mesmo projeto.
 
@@ -523,16 +532,16 @@ abrem a mesma janela, com abas para os outros agentes do mesmo projeto.
   foco fora do terminal, `Esc` fecha a janela, e o foco volta para quem a abriu.
 - Sessão aberta noutro terminal: **Assumir daqui** (no topo da janela) encerra a sessão lá e continua a **mesma
   conversa** aqui (`claude --resume <sessão>`, na mesma pasta e conta). O personagem mantém o nome. No Windows, o
-  terminal de onde a sessão saiu volta ao normal (o Habblaud desliga os modos de mouse/teclado que o Claude ligou).
+  terminal de onde a sessão saiu volta ao normal (o FX Intelligence desliga os modos de mouse/teclado que o Claude ligou).
 - **Encerrar** fecha a sessão, esteja ela aqui ou noutro terminal (a conversa fica salva).
 - **Nova sessão** (na gaveta da sala) abre um Claude Code novo na pasta do projeto.
 
 Assumir e encerrar pedem um segundo clique; fechar a janela não encerra a sessão. A janela (e a gaveta do
 agente) pode ser arrastada pela barra e redimensionada pelo canto; duplo clique na barra devolve ao lugar.
-**Vem desligado:** ligue com `HABBLAUD_PTY=1` (leia antes o aviso em [Privacidade e segurança](#privacidade-e-segurança)).
-Usa o `node-pty`, o `@xterm/headless` (dependências opcionais) e o `claude` do PATH (`HABBLAUD_CLAUDE_BIN` para
-outro); só aceita pedidos do próprio computador. Ao iniciar, o Habblaud abre um terminal de teste: se o `node-pty` ou
-o `claude` não funcionarem, o recurso fica desligado e o log diz o motivo. **Reiniciar o Habblaud encerra as sessões
+**Vem desligado:** ligue com `FX_PTY=1` (leia antes o aviso em [Privacidade e segurança](#privacidade-e-segurança)).
+Usa o `node-pty`, o `@xterm/headless` (dependências opcionais) e o `claude` do PATH (`FX_CLAUDE_BIN` para
+outro); só aceita pedidos do próprio computador. Ao iniciar, o FX Intelligence abre um terminal de teste: se o `node-pty` ou
+o `claude` não funcionarem, o recurso fica desligado e o log diz o motivo. **Reiniciar o FX Intelligence encerra as sessões
 abertas por ele.**
 O terminal ao vivo continua no histórico de sessões, para subagentes e quando o interativo está desligado.
 
@@ -546,9 +555,9 @@ pular até lá) e **Voltar ao vivo**. Enquanto isso, o escritório fica levement
 feed continua mostrando o que acontece agora.
 
 O servidor grava a linha do tempo **a partir do momento em que está ligado** (não dá para reconstruir o passado):
-resumos do que o escritório mostra, sem conversas, em `~/.habblaud/timeline/` (no Docker, no volume de dados), com
-limite de tamanho por dia e os últimos **7 dias** guardados. Para não gravar: `HABBLAUD_TIMELINE=0`. Detalhes em
-[`server/README.md`](server/README.md#linha-do-tempo-timelapse).
+resumos do que o escritório mostra, sem conversas, em `~/.fx-intelligence/timeline/` (no Docker, no volume de dados), com
+limite de tamanho por dia e os últimos **7 dias** guardados. Para não gravar: `FX_TIMELINE=0`. Detalhes em
+[`server/README.md`](../../server/README.md#linha-do-tempo-timelapse).
 
 Os personagens andam mais rápido no replay, mas nas velocidades altas quem fica pouco tempo no escritório quase não
 chega à mesa; pular para outro ponto mostra todos já no lugar.
@@ -563,7 +572,7 @@ fazer e onde, com um selo de risco, e mostra os botões:
 - **Aprovar** — e, quando o Claude Code sugere, **Aprovar e não perguntar de novo** (a mesma regra que o terminal
   ofereceria, por exemplo `Bash(npm test:*)` neste projeto);
 - **Recusar** — com um motivo opcional, que vai para o agente, e a opção de interrompê-lo;
-- **Responder no terminal** — o Habblaud deixa o pedido de lado.
+- **Responder no terminal** — o FX Intelligence deixa o pedido de lado.
 
 O diálogo continua aparecendo no terminal ao mesmo tempo, e vale o que você responder primeiro: respondeu no
 terminal, o pedido some do escritório sozinho. O contador **precisam de você** (e a tecla `P`) leva até cada pedido.
@@ -576,7 +585,7 @@ loja.”. Caminhos viram lugares (“na pasta do projeto X”, “na sua Área d
 um selo colorido diz o risco de aprovar:
 
 - **Risco baixo** (verde): ler; gravar ou editar dentro do projeto da sessão ou nas pastas internas do Claude Code,
-  do Codex e do Habblaud; rodar testes, build, lint e scripts do projeto.
+  do Codex e do FX Intelligence; rodar testes, build, lint e scripts do projeto.
 - **Risco médio** (amarelo): comando que cria ou altera fora do projeto, instalar pacote, `git commit`/`push`/`pull`,
   acesso à internet, nuvem, encerrar programas, ferramentas MCP que mudam algo.
 - **Risco alto** (vermelho): apagar (`rm`, `git reset --hard`, `git clean`, force push, `DROP`/`DELETE`), `sudo`,
@@ -588,7 +597,7 @@ também (“O agente descreve: …”, com o verbo traduzido quando vem em ingl�
 e o comando ou diff continuam no cartão, recolhidos em **Detalhes técnicos** (um clique abre). Nas perguntas do
 `AskUserQuestion` nada muda.
 
-Opcional: com `HABBLAUD_EXPLICAR=claude` no ambiente do servidor, o Habblaud pede ao Claude Code deste computador
+Opcional: com `FX_EXPLICAR=claude` no ambiente do servidor, o FX Intelligence pede ao Claude Code deste computador
 (`claude -p --model haiku`, sem hooks, plugins nem sessão gravada) uma frase melhor para cada pedido, por cima da
 explicação automática. Isso **usa o seu plano** (uma chamada curta por pedido, com cache), leva alguns segundos e o
 risco nunca muda: o modelo só reescreve o texto; sem resposta em 8 s fica a explicação automática. Desligado por
@@ -600,16 +609,16 @@ a sua em **Outro**, e use **Responder**; **Recusar…** diz ao agente que você 
 terminal** deixa a pergunta lá. A resposta chega ao agente como se você tivesse escolhido no terminal.
 
 - O pedido passa por um hook `PermissionRequest` do Claude Code (o do plugin, ou o do jeito antigo), que só o desvia
-  quando há **alguma página do Habblaud aberta** neste computador; com o Habblaud parado ou sem nenhuma página, ele
+  quando há **alguma página do FX Intelligence aberta** neste computador; com o FX Intelligence parado ou sem nenhuma página, ele
   sai na hora e o terminal segue normal.
-- Sem resposta pelo escritório em 5 minutos (até 24 h com `HABBLAUD_PERMISSION_TIMEOUT=86400` no `env` do
+- Sem resposta pelo escritório em 5 minutos (até 24 h com `FX_PERMISSION_TIMEOUT=86400` no `env` do
   `settings.json`), o pedido volta a valer só no terminal (as opções do plugin estão em
-  [`mod/README.md`](mod/README.md); no jeito antigo, `npm run hooks:install -- --timeout 120` muda o tempo e
+  [`mod/README.md`](../../mod/README.md); no jeito antigo, `npm run hooks:install -- --timeout 120` muda o tempo e
   `--port`, a porta). Em **subagentes em segundo plano** o Claude Code só mostra o diálogo no terminal depois que o
   hook termina: responda pelo escritório ou use **Responder no terminal**. Numa espera maior que 5 minutos, se nenhuma
   página que responda ficar aberta por 5 minutos (e nenhum [celular com login](#celular-com-login-e-https-aprovando-pedidos)
   estiver configurado para responder), o pedido volta ao terminal.
-- Funciona com a mesma trava do terminal: só com o Habblaud acessível apenas pelo próprio
+- Funciona com a mesma trava do terminal: só com o FX Intelligence acessível apenas pelo próprio
   computador e aberto por `http://localhost`. Confira com `npm run mod:status` (ou `npm run hooks:status`, no jeito
   antigo). Também funciona pelo [celular com login](#celular-com-login-e-https-aprovando-pedidos) (lá, é o padrão).
 - No modo demonstração, os agentes fictícios também pedem permissão e fazem perguntas (de mentira), para
@@ -639,18 +648,18 @@ e espera o próximo pedido, dar uma instrução nova ou corrigir o rumo, sem pro
   para a página. No Docker, quem lista é o auxiliar do host: deixe o `npm run codex:bridge` rodando.
 - **Anexos:** cole (`Ctrl`/`⌘`+`V`) ou arraste imagens e arquivos para a caixa. Eles aparecem em cima dela, com
   miniatura, e vão com a mensagem: até 5 por mensagem, 15 MB cada, e dá para mandar só os anexos, sem texto. Os
-  arquivos são gravados no computador, em `~/.habblaud/attachments/`, e a mensagem leva os caminhos para o agente ler.
+  arquivos são gravados no computador, em `~/.fx-intelligence/attachments/`, e a mensagem leva os caminhos para o agente ler.
   As pastas de anexos com mais de uma semana são apagadas quando chegam anexos novos. No Docker, quem grava é o
   auxiliar do host (`npm run codex:bridge`).
 - A caixa mostra a situação: **na fila** (a sessão busca as mensagens a cada 2 segundos), **entregue** ou **não
   entregue**, com o motivo. Com o agente ocupado, a mensagem espera e entra quando ele terminar o turno, como um
   prompt digitado com o agente trabalhando.
-- O plugin roda dentro de cada sessão e só fala com o Habblaud em `127.0.0.1`. Sem ele (ou numa sessão aberta antes
+- O plugin roda dentro de cada sessão e só fala com o FX Intelligence em `127.0.0.1`. Sem ele (ou numa sessão aberta antes
   da instalação: use `/reload-plugins`), aparece a dica de instalação no lugar da caixa. Subagentes não recebem
   mensagens.
-- Funciona com a mesma trava do terminal (só com acesso local) e pode ser desligado com `HABBLAUD_MENSAGENS=0`.
+- Funciona com a mesma trava do terminal (só com acesso local) e pode ser desligado com `FX_MENSAGENS=0`.
   Leia o aviso em [Privacidade e segurança](#privacidade-e-segurança).
-  Pelo [celular com login](#celular-com-login-e-https-aprovando-pedidos), só com `messages` no `HABBLAUD_REMOTE_ALLOW`.
+  Pelo [celular com login](#celular-com-login-e-https-aprovando-pedidos), só com `messages` no `FX_REMOTE_ALLOW`.
 - No modo demonstração, os agentes fictícios também recebem mensagens (de mentira).
 
 ### Editar o personagem
@@ -666,9 +675,9 @@ agente principal e clique no lápis ao lado do nome (**Editar personagem**). No 
   ao mesmo tempo na mesma sala, a segunda recebe um personagem sorteado.
 - **Voltar ao sorteio:** desfaz a escolha.
 
-A escolha fica em `~/.habblaud/names.json` e some depois de 60 dias sem uso do projeto. O editor tem a mesma trava do
-terminal: o lápis só aparece com o terminal ligado (sem `HABBLAUD_TERMINAL=0`) e o acesso local, isto
-é, com o Habblaud acessível apenas pelo próprio computador e aberto por `http://localhost`.
+A escolha fica em `~/.fx-intelligence/names.json` e some depois de 60 dias sem uso do projeto. O editor tem a mesma trava do
+terminal: o lápis só aparece com o terminal ligado (sem `FX_TERMINAL=0`) e o acesso local, isto
+é, com o FX Intelligence acessível apenas pelo próprio computador e aberto por `http://localhost`.
 
 ### Codex
 
@@ -676,11 +685,11 @@ As sessões do Codex (CLI ou app) aparecem como as do Claude Code: personagem, s
 subagentes, terminal e histórico, uso das janelas do plano e o **Meu dia** (só tokens: o Codex não informa custo). O
 chip da conta do Codex é vazado e leva o selo **CODEX**.
 
-- **Sem instalar nada**, o Habblaud lê os arquivos que o próprio Codex grava (as conversas em `~/.codex/sessions`, as
+- **Sem instalar nada**, o FX Intelligence lê os arquivos que o próprio Codex grava (as conversas em `~/.codex/sessions`, as
   travas das sessões abertas em `~/.codex/thread-writer-locks` e os nomes das conversas em
   `~/.codex/session_index.jsonl`). Só que o Codex grava cada passo **depois** que ele termina e nunca grava "esperando
   você" numa aprovação: sem os hooks, o escritório mostra o Codex com atraso.
-- **Com os hooks** (`npm run codex:install` e aprovar em `/hooks`), o Codex avisa o Habblaud a cada passo: a sessão
+- **Com os hooks** (`npm run codex:install` e aprovar em `/hooks`), o Codex avisa o FX Intelligence a cada passo: a sessão
   aparece na hora, a atividade é a de agora e um pedido de aprovação levanta a mão do personagem.
 - **Aprovar pelo escritório**, de um de dois jeitos, conforme o Codex que pediu:
   - **`codex` no terminal, ligado ao daemon** (o servidor em segundo plano em que a CLI roda as sessões): o pedido
@@ -688,8 +697,8 @@ chip da conta do Codex é vazado e leva o selo **CODEX**.
     primeiro. Os botões são **Aprovar**, **Aprovar nesta sessão** (quando o Codex oferece; ele não pergunta de novo
     por pedidos iguais nesta sessão) e **Recusar** (sem motivo: esse canal não leva texto). Respondeu no terminal, o
     cartão fecha sozinho. O cartão mostra o comando de dentro (sem o `pwsh.exe -Command` em volta), e um pedido sem
-    nenhuma resposta que o escritório saiba dar fica só no terminal. Funciona sem os hooks, só com o Habblaud no modo
-    Node (no Docker, o container não alcança o daemon) e com o terminal do Habblaud ligado (mesma trava). O Habblaud só
+    nenhuma resposta que o escritório saiba dar fica só no terminal. Funciona sem os hooks, só com o FX Intelligence no modo
+    Node (no Docker, o container não alcança o daemon) e com o terminal do FX Intelligence ligado (mesma trava). O FX Intelligence só
     se junta a um daemon que já está rodando: nunca o inicia nem muda a configuração dele. Também só se junta às
     conversas que o daemon já tem carregadas (nunca carrega uma), solta cada uma 60 segundos depois de o turno fechar e a
     assina de novo quando um turno abre, para não segurar a sessão de um terminal que você fechou. Com o turno aberto,
@@ -701,36 +710,36 @@ chip da conta do Codex é vazado e leva o selo **CODEX**.
     isso conta como morto), a ligação cai, os cartões abertos fecham, os pedidos novos vão pelo hook e ele tenta se
     ligar de novo logo depois. No Windows, o canal paralelo e as mensagens usam o `codex.exe` do PATH; com o Codex
     instalado só pelo npm (que põe no PATH só os atalhos `codex.cmd`/`codex.ps1`, sem o `codex.exe`), aponte
-    `HABBLAUD_CODEX_BIN` para o executável nativo. `HABBLAUD_CODEX_APPSERVER=0` desliga.
+    `FX_CODEX_BIN` para o executável nativo. `FX_CODEX_APPSERVER=0` desliga.
   - **Nos demais** (o app do Codex, a extensão do VS Code e a CLI fora do daemon): pelo hook. Com alguma página do
-    Habblaud aberta, o pedido espera a sua resposta por até **25 segundos** (`npm run codex:install -- --espera <s>`,
+    FX Intelligence aberta, o pedido espera a sua resposta por até **25 segundos** (`npm run codex:install -- --espera <s>`,
     de 5 a 120): **Aprovar** ou **Recusar** (com o motivo). Diferente do Claude Code, o Codex só mostra a aprovação no
     terminal **depois** que o escritório responde ou o prazo acaba — nesse meio-tempo o terminal mostra "Aguardando
-    resposta no Habblaud…". Passado o prazo, os botões do cartão desligam: a decisão já não chegaria ao Codex.
+    resposta no FX Intelligence…". Passado o prazo, os botões do cartão desligam: a decisão já não chegaria ao Codex.
 
   Não há "sempre permitir" nem "interromper", e o Codex não deixa responder as perguntas dele por fora. O hook só
-  aceita a decisão de um Habblaud que prove ser o desta máquina, com a chave local `~/.habblaud/codex-hook.key` (o
-  Habblaud cria ao subir; no Docker, o `docker:up` cria no computador e a monta): sem ela, o pedido segue no terminal.
-  Depois de atualizar o Habblaud, reinicie-o, senão o hook novo não decide.
+  aceita a decisão de um FX Intelligence que prove ser o desta máquina, com a chave local `~/.fx-intelligence/codex-hook.key` (o
+  FX Intelligence cria ao subir; no Docker, o `docker:up` cria no computador e a monta): sem ela, o pedido segue no terminal.
+  Depois de atualizar o FX Intelligence, reinicie-o, senão o hook novo não decide.
 - **Mandar mensagens:** a caixa **Mandar mensagem** funciona para o Codex também, pelo `codex queue`: a mensagem entra
   na fila da sessão e o Codex a pega quando termina o que está fazendo (até uns 10 segundos depois). No modo Node o
-  próprio Habblaud roda o comando; **no Docker**, deixe `npm run codex:bridge` rodando no Mac (o container não
+  próprio FX Intelligence roda o comando; **no Docker**, deixe `npm run codex:bridge` rodando no Mac (o container não
   enxerga o seu Codex).
 - **Uso do plano:** vem dos próprios arquivos do Codex e só se renova enquanto alguma sessão roda (sem sessão aberta, o
-  Habblaud relê a cada minuto, para pegar uma sessão curta que já fechou); o cartão mostra só os medidores que o plano
+  FX Intelligence relê a cada minuto, para pegar uma sessão curta que já fechou); o cartão mostra só os medidores que o plano
   tem (num plano só semanal, só a semana), a idade dos números e "sem cota" quando o workspace ficou sem créditos.
 - **Quando a sessão entra:** com a primeira mensagem (é quando o Codex grava a pasta do projeto); uma CLI aberta e
   ainda sem conversa não aparece.
-- **Enquanto está aberta:** o Habblaud confere se o Codex ainda segura a trava da sessão (sem nunca travá-la). No
+- **Enquanto está aberta:** o FX Intelligence confere se o Codex ainda segura a trava da sessão (sem nunca travá-la). No
   Windows e no Linux, a sessão fica no escritório pelo tempo que estiver aberta, mesmo parada há horas, e um turno
   longo continua "trabalhando"; no macOS, no Docker e com a pasta do Codex noutro kernel ou na rede (o `/mnt/c` do
   WSL2, NFS, uma pasta compartilhada de VM), onde isso não dá para conferir, a sessão sem nenhuma linha nova há 12
   horas sai, e um turno sem nenhuma escrita há 30 minutos fica ocioso (e volta a trabalhar quando o arquivo volta a
-  crescer). Reiniciado no meio de um turno, o Habblaud lê a conversa de trás para frente até o começo dele.
+  crescer). Reiniciado no meio de um turno, o FX Intelligence lê a conversa de trás para frente até o começo dele.
 - **Quando a sessão sai do escritório:** a CLI do Codex roda as sessões num servidor em segundo plano, que só
   descarrega a conversa depois de ela ficar ociosa e sem ninguém inscrito, num prazo do próprio Codex (no teste com o
   0.160.1, cerca de 1 a 2 minutos; o código do Codex prevê até 30 minutos, `thread_unload_delay_secs`); até lá a trava
-  continua presa, e o personagem pode continuar no escritório mesmo com o terminal fechado. O Habblaud segura a
+  continua presa, e o personagem pode continuar no escritório mesmo com o terminal fechado. O FX Intelligence segura a
   conversa só 60 segundos depois de o turno fechar (e de novo por uns 60 segundos quando é reiniciado ou quando outro
   cliente do Codex volta a carregar a conversa, o que recomeça a contagem do Codex), então um terminal fechado sai no
   tempo do Codex: no pior caso, esses 60 segundos mais o prazo do Codex.
@@ -745,11 +754,11 @@ chip da conta do Codex é vazado e leva o selo **CODEX**.
   personagem "esperando um shell". O terminal mostra também o comando em andamento, o plano, as perguntas e os
   subagentes disparados. O histórico traz as sessões principais dos últimos 7 dias (os subagentes não tomam as vagas),
   pela data das conversas, com o nome que a conversa tem no Codex.
-- Conversas da nuvem do ChatGPT (sem arquivo no computador) não aparecem. `HABBLAUD_CODEX=0` desliga o Codex.
+- Conversas da nuvem do ChatGPT (sem arquivo no computador) não aparecem. `FX_CODEX=0` desliga o Codex.
 
 ### Outras ferramentas (agentes externos)
 
-Ferramentas sem suporte próprio no Habblaud (ex.: o **Grok**, que não grava as conversas no computador nem tem hooks
+Ferramentas sem suporte próprio no FX Intelligence (ex.: o **Grok**, que não grava as conversas no computador nem tem hooks
 como os do Claude Code e do Codex) entram no escritório mandando eventos para `POST /api/external/events`, de um
 script, de um hook ou de um wrapper. Cada ferramenta vira uma conta e cada sessão, um personagem na sala do projeto,
 com o nome da ferramenta no selo (como o **CODEX**). O `scripts/agent-event.mjs` manda os eventos pela linha de
@@ -769,17 +778,17 @@ node scripts/agent-event.mjs end      --tool grok
   + `text`, ou `toolName` + `input` no formato do Claude Code), `waiting` (levanta a mão), `idle` (terminou o turno) e
   `end` (vai embora). O primeiro evento da sessão precisa do `cwd` (a pasta do projeto, que define a sala); o script
   usa a pasta atual.
-- **Sessão:** sem `--session`, uma por ferramenta e pasta. Uma sessão sem eventos por `HABBLAUD_EXTERNAL_TTL` minutos
+- **Sessão:** sem `--session`, uma por ferramenta e pasta. Uma sessão sem eventos por `FX_EXTERNAL_TTL` minutos
   (padrão 30) sai sozinha.
 - **O corpo do POST** (JSON): `{tool, toolLabel?, session, event, cwd?, title?, model?, text?, kind?, detail?,
   toolName?, input?}`; `tool` é um nome curto em minúsculas (`grok`), que vira o id da conta.
 - **Limites:** só vale pelo próprio computador (como os eventos do Codex); não há terminal, histórico, tokens,
-  responder nem mandar mensagens (o Habblaud não tem como falar com a ferramenta); e os agentes externos **nunca
-  sobem ao Habblaud World**. `HABBLAUD_EXTERNAL=0` desliga.
+  responder nem mandar mensagens (o FX Intelligence não tem como falar com a ferramenta); e os agentes externos **nunca
+  sobem ao FX World**. `FX_EXTERNAL=0` desliga.
 
 ### GitHub no escritório
 
-O que os agentes fazem no GitHub anima a sala do projeto, sem token e sem acessar a internet: o Habblaud lê nos
+O que os agentes fazem no GitHub anima a sala do projeto, sem token e sem acessar a internet: o FX Intelligence lê nos
 transcripts as chamadas (`gh pr create`, `gh pr merge`, `git push`, `gh run watch`, `gh pr checks`, `gh run view`,
 `gh release create` e as ferramentas do MCP do GitHub) e os resultados delas.
 
@@ -791,13 +800,13 @@ transcripts as chamadas (`gh pr create`, `gh pr merge`, `git push`, `gh run watc
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/github-party.png" alt="Sala app-mobile em festa: confete caindo, a faixa dourada 'PR #12 mergeado!' e Jéssica de pé com os braços para cima e uma estrela sobre a cabeça" /></td>
-    <td width="50%"><img src="docs/screenshots/github-alarm.png" alt="Sala data-pipeline em alarme: chão avermelhado, faixa vermelha 'CI falhou (feat/checkout)', giroflex nos cantos de cima e um balão '!' vermelho ao lado de Ícaro" /></td>
+    <td width="50%"><img src="../screenshots/github-party.png" alt="Sala app-mobile em festa: confete caindo, a faixa dourada 'PR #12 mergeado!' e Jéssica de pé com os braços para cima e uma estrela sobre a cabeça" /></td>
+    <td width="50%"><img src="../screenshots/github-alarm.png" alt="Sala data-pipeline em alarme: chão avermelhado, faixa vermelha 'CI falhou (feat/checkout)', giroflex nos cantos de cima e um balão '!' vermelho ao lado de Ícaro" /></td>
   </tr>
 </table>
 
-Cada evento também gera um aviso ("🎉 Danilo abriu o PR #12 em habblaud", "🚨 CI falhou em habblaud (feat/x)") e entra
-no feed. Só o que acontece ao vivo anima a sala: o que já estava nos transcripts quando o Habblaud abriu vai só para o
+Cada evento também gera um aviso ("🎉 Danilo abriu o PR #12 em fx-intelligence", "🚨 CI falhou em fx-intelligence (feat/x)") e entra
+no feed. Só o que acontece ao vivo anima a sala: o que já estava nos transcripts quando o FX Intelligence abriu vai só para o
 histórico. Com "reduzir movimento" ligado no sistema, nada pisca nem gira. No modo demonstração, PRs, merges e CIs
 fictícios aparecem de tempos em tempos.
 ### Meu dia
@@ -806,10 +815,10 @@ O botão **Meu dia** (ou a tecla `M`) mostra para onde foi o dia: quanto tempo o
 em destaque, quanto tempo ficaram **esperando você** (permissão, pergunta ou escolha) — com a maior espera, quem
 esperou, onde e quando. Ao lado, sessões, subagentes, pedidos, tokens e custo (quando o Claude Code grava o custo no
 transcript), e gráficos por hora, por projeto (do que mais esperou você para o que menos esperou) e por conta, além
-do ranking das maiores esperas. Escolha o dia no seletor (o Habblaud guarda os últimos 30); aberto no dia de hoje,
+do ranking das maiores esperas. Escolha o dia no seletor (o FX Intelligence guarda os últimos 30); aberto no dia de hoje,
 o painel se atualiza a cada 30 s. Cada gráfico tem uma versão em tabela, e a legenda liga e desliga cada status.
 
-O tempo é **tempo de agente**: dois agentes trabalhando por uma hora contam duas horas. O Habblaud só conta o que
+O tempo é **tempo de agente**: dois agentes trabalhando por uma hora contam duas horas. O FX Intelligence só conta o que
 acontece enquanto ele está rodando, e o dia segue o fuso do seu navegador. Com o modo demonstração ligado, o painel
 mostra números fictícios (com o selo "demonstração") e deixa alternar para os dados reais; os agentes do demo nunca
 entram nas estatísticas de verdade.
@@ -821,7 +830,7 @@ Quer ver o escritório cheio sem ter sessões abertas?
 - Acrescente **`?mock=1`** à URL (ex.: http://localhost:4747/?mock=1) para simular tudo no navegador, sem as suas
   sessões reais. Parâmetros: `&speed=3` acelera o tempo e `&sessions=6` muda o número de sessões simuladas.
 - Ou ligue pela interface — **Ver demonstração** (quando o escritório está vazio) ou **Configurações › Modo
-  demonstração** —, que coloca agentes fictícios junto com os reais. Com `npm run demo` (ou `HABBLAUD_DEMO=1` no
+  demonstração** —, que coloca agentes fictícios junto com os reais. Com `npm run demo` (ou `FX_DEMO=1` no
   `.env` do Docker), esse modo já começa ligado.
 
 ## Contas e uso (5 horas e semanal)
@@ -831,11 +840,11 @@ Quer ver o escritório cheio sem ter sessões abertas?
 > desta seção é sobre o Claude Code.
 
 Se você usa mais de uma conta do Claude Code (por exemplo, um atalho `c` com `~/.claude` e um `d` com
-`CLAUDE_CONFIG_DIR=~/.claude-conta2`), o Habblaud mostra todas juntas: cada agente leva o chip da sua conta e o topo
+`CLAUDE_CONFIG_DIR=~/.claude-conta2`), o FX Intelligence mostra todas juntas: cada agente leva o chip da sua conta e o topo
 mostra, para cada conta, o **percentual usado** da sessão de 5 horas e da semana e **quando cada limite reinicia**.
 
 **Como as contas são reconhecidas.** Cada pasta de configuração do Claude Code é uma conta: `~/.claude` e qualquer
-`~/.claude*` com `projects/` ou `sessions/` (além de `CLAUDE_CONFIG_DIR`). Para dar a letra de cada uma, o Habblaud
+`~/.claude*` com `projects/` ou `sessions/` (além de `CLAUDE_CONFIG_DIR`). Para dar a letra de cada uma, o FX Intelligence
 lê nos arquivos do shell (`~/.zshrc`, `~/.bashrc`…) **somente** as linhas `alias x='... claude ...'`:
 
 ```bash
@@ -845,14 +854,14 @@ alias d='CLAUDE_CONFIG_DIR=~/.claude-conta2 claude'
 
 vira **Conta C** e **Conta D**. Só valem atalhos de até 3 letras; contas sem atalho recebem A, B…
 
-**De onde vêm os números.** O jeito recomendado é o mod do Habblaud (`npm run mod:install`, Claude Code 2.1.287+):
+**De onde vêm os números.** O jeito recomendado é o mod do FX Intelligence (`npm run mod:install`, Claude Code 2.1.287+):
 dentro de cada sessão, ele recebe do próprio Claude Code os limites do plano e guarda só os percentuais de 5 horas e
-da semana (e quando reiniciam) em `~/.habblaud/usage/<conta>.json`. Os números chegam depois da próxima resposta de
+da semana (e quando reiniciam) em `~/.fx-intelligence/usage/<conta>.json`. Os números chegam depois da próxima resposta de
 cada conta. Confira com `npm run mod:status`. Em versões anteriores do Claude Code, o tap de statusline
 (`npm run usage:install`) faz o mesmo pelo comando de statusline, no mesmo arquivo.
 
 **Avisos de limite de uso.** Quando uma janela (a sessão de 5 horas ou a semana) de uma conta chega a 80% e depois a
-95%, o Habblaud mostra um aviso (toast), uma vez por conta e janela até reiniciar. Só avisa com números atuais (não com
+95%, o FX Intelligence mostra um aviso (toast), uma vez por conta e janela até reiniciar. Só avisa com números atuais (não com
 leituras antigas, contas de demonstração nem no timelapse) e é silencioso: sem som e sem notificação do navegador.
 Desligue em **Configurações › Avisos › Avisos de limite de uso**.
 
@@ -860,19 +869,19 @@ Desligue em **Configurações › Avisos › Avisos de limite de uso**.
 <summary><b>Detalhes do tap e do cache do /usage</b></summary>
 
 - O `usage:install` (jeito antigo) altera, em `<conta>/settings.json`, **só** o campo `statusLine.command`: o comando
-  original (ex.: `npx -y ccstatusline`) passa a rodar através de `node "<pasta do Habblaud>/scripts/statusline-tap.mjs" --
+  original (ex.: `npx -y ccstatusline`) passa a rodar através de `node "<pasta do FX Intelligence>/scripts/statusline-tap.mjs" --
   <comando original>` (no Windows, o comando original roda no Git Bash, como o Claude Code o rodaria). Uma cópia do
-  arquivo vai antes para `settings.json.habblaud-backup-<data>`. Se a conta não tinha statusline, é criado um que só
+  arquivo vai antes para `settings.json.fx-intelligence-backup-<data>`. Se a conta não tinha statusline, é criado um que só
   captura o uso. `npm run usage:install -- --dry-run` mostra o que mudaria sem gravar.
 - O tap repassa o mesmo JSON ao seu statusline (saída e código de saída continuam os dele) e grava **somente**
   `{accountId, configDir, fetchedAt, five_hour, seven_day}` — nada de prompts, custos ou caminhos de projeto. Qualquer
-  falha na captura é ignorada: o statusline nunca quebra por causa do Habblaud.
+  falha na captura é ignorada: o statusline nunca quebra por causa do FX Intelligence.
 
 | Fonte | Como funciona |
 | --- | --- |
-| **Mod do Habblaud** (recomendado) | Ao vivo, como descrito acima. Substitui o tap: o `mod:install` tira o tap da conta. |
+| **Mod do FX Intelligence** (recomendado) | Ao vivo, como descrito acima. Substitui o tap: o `mod:install` tira o tap da conta. |
 | Tap de statusline (Claude Code anterior ao 2.1.287) | Ao vivo, pelo comando de statusline, no mesmo arquivo. |
-| Cache do `/usage` (sempre ligado) | O Claude Code grava o último resultado do comando `/usage`. No modo Node, o Habblaud relê a cada 60 s; no Docker, vale o valor lido no último `npm run docker:up`. Só muda quando alguém roda `/usage`. |
+| Cache do `/usage` (sempre ligado) | O Claude Code grava o último resultado do comando `/usage`. No modo Node, o FX Intelligence relê a cada 60 s; no Docker, vale o valor lido no último `npm run docker:up`. Só muda quando alguém roda `/usage`. |
 
 As fontes são arquivos locais: nenhuma lê senhas ou tokens, nem faz chamadas de rede. Vale sempre a fonte com os
 números mais recentes. Números com mais de 30 minutos aparecem como **desatualizados**; uma janela que já reiniciou
@@ -886,70 +895,70 @@ Tudo funciona sem configurar nada. Se precisar ajustar, use variáveis de ambien
 
 | Variável | Padrão | Para quê |
 | --- | --- | --- |
-| `HABBLAUD_PORT` | `4747` | Porta HTTP (no Docker, a porta publicada no host). |
-| `HABBLAUD_HOST` | `127.0.0.1` | Interface do servidor no modo Node. Fora de `127.0.0.1`/`localhost`, o terminal (e responder e mandar mensagens pelo escritório) fica desligado. |
-| `HABBLAUD_BIND` | `127.0.0.1` | Só Docker (no `.env`): onde a porta é publicada. `0.0.0.0` libera a rede local (e desliga o terminal e o que age sobre as sessões). |
-| `HABBLAUD_CLAUDE_DIRS` | detecção automática | Pastas das contas, separadas por vírgula (ex.: `/caminho/conta1,/caminho/conta2`). No WSL, a detecção automática também observa (só para acompanhar) as pastas do Claude Code do Windows em `/mnt/<unidade>/Users/<você>/.claude*`. |
-| `HABBLAUD_DATA_DIR` | `~/.habblaud` | Onde o Habblaud guarda os próprios dados (nomes dos personagens e das salas, linha do tempo do timelapse e estatísticas do Meu dia). |
-| `HABBLAUD_TIMELINE` | ligado | `0` desliga a gravação da linha do tempo (os dias já gravados continuam no timelapse). No Docker fica sempre ligado. |
-| `HABBLAUD_USAGE_DIR` | `~/.habblaud/usage` | Onde o mod (ou o tap de statusline) grava o uso. |
-| `HABBLAUD_DEMO` | desligado | `1` liga o modo demonstração ao iniciar. |
-| `HABBLAUD_ROOM_TITLES` | desligado | `1` dá a cada sala o título da sessão (a do agente principal) em vez do nome da pasta. O nome que você der em Renomear continua valendo. |
-| `HABBLAUD_ALLOWED_HOSTS` | — | Nomes extras aceitos no endereço (ex.: `meu-mac.local`), além de `localhost` e IPs. |
-| `HABBLAUD_TERMINAL` | ligado (só com acesso local) | `0` desliga o terminal, responder e mandar mensagens pelo escritório e o editor de personagem. Com a porta exposta eles já ficam desligados, sem opção de ligar. |
-| `HABBLAUD_PTY` | desligado | `1` liga o terminal interativo (abrir, assumir e encerrar sessões do Claude Code pelo escritório; só com acesso local e fora do Docker) e o **Novo agente** (também no Docker, pelo `npm run codex:bridge`). Leia o aviso em [Privacidade e segurança](#privacidade-e-segurança). |
-| `HABBLAUD_CLAUDE_BIN` | `claude` do PATH | O executável do Claude Code que o terminal interativo e o Novo agente rodam. |
-| `HABBLAUD_REMOTE_ALLOW` | `permissions` | O que o [celular com login](#celular-com-login-e-https-aprovando-pedidos) pode fazer: `permissions`, `messages`, `terminal`, `spawn` (separados por vírgula) ou `none`. Os outros `HABBLAUD_REMOTE_*` são escritos pelo `npm run remote:setup`. |
-| `HABBLAUD_REMOTE_TRUST_PROXY` | — | IPs (separados por vírgula) do proxy reverso na frente da porta remota, para o freio do login usar o `X-Forwarded-For` e o cookie levar `Secure` com `X-Forwarded-Proto: https`. Sem ela os dois cabeçalhos são ignorados. |
-| `HABBLAUD_MENSAGENS` | ligado (com o terminal) | `0` desliga só as mensagens pelo escritório (a caixa no terminal e nos detalhes do agente). |
-| `HABBLAUD_CODEX` | ligado | `0` desliga o Codex no escritório. |
-| `HABBLAUD_CODEX_DIRS` | detecção automática | Pastas do Codex, separadas por vírgula (no lugar de `~/.codex*` e `CODEX_HOME`). |
-| `HABBLAUD_CODEX_BIN` | `codex` do PATH (no Windows, `codex.exe`) | O binário do Codex que entrega as mensagens (`codex queue`), no modo Node ou no `npm run codex:bridge`, e que o canal paralelo usa para se juntar ao daemon. |
-| `HABBLAUD_OPENCODE_URL` | desligado | Endereço do servidor `opencode serve` (por exemplo `http://127.0.0.1:4096`), no modo Node. Só a origem: sem usuário, caminho nem parâmetros. Sem ela, o OpenCode fica desligado. |
-| `HABBLAUD_OPENCODE_PASSWORD_FILE` | — | Arquivo com a senha do servidor (basic auth, usuário `opencode`). Lido ao iniciar o Habblaud; vence `HABBLAUD_OPENCODE_PASSWORD`. |
-| `HABBLAUD_OPENCODE_PASSWORD` | — | A senha do servidor, quando não há arquivo.|
-| `HABBLAUD_EXTERNAL` | ligado | `0` desliga os agentes externos (`POST /api/external/events`, ver [Outras ferramentas](#outras-ferramentas-agentes-externos)). |
-| `HABBLAUD_EXTERNAL_TTL` | `30` | Minutos sem eventos até um agente externo sair sozinho (1 a 1440).|
-| `HABBLAUD_CODEX_APPSERVER` | ligado (só no modo Node, com o terminal) | `0` desliga o canal paralelo: aprovar pelo escritório os pedidos do `codex` no terminal ligado ao daemon (veja [Codex](#codex)). |
-| `HABBLAUD_UPDATE_CHECK` | ligado | `0` desliga a verificação de versão nova (uma consulta às releases do repositório no GitHub a cada 6 h). |
-| `HABBLAUD_EXPLICAR` | desligado | `claude` refina a explicação em linguagem simples dos pedidos de permissão com o Claude Code deste computador (`claude -p --model haiku`; usa o seu plano). Ver [Responder pelo escritório](#responder-pelo-escritório). |
-| `HABBLAUD_LANG` | idioma do sistema (menos inglês), senão `pt-BR` | Idioma dos textos montados pelo servidor (atividades, avisos, logs): `pt-BR`, `en`, `es` ou `fr`. A interface segue o navegador ou a escolha em Configurações › Idioma. Ver [Idiomas](#idiomas). |
-| `HABBLAUD_ACCOUNTS` | — | JSON para personalizar nome, letra ou cor, casado pelo nome da pasta da conta. Ex.: `[{"id":".claude-conta2","name":"Trabalho","short":"T","color":"#5cc97b"}]`. |
+| `FX_PORT` | `4747` | Porta HTTP (no Docker, a porta publicada no host). |
+| `FX_HOST` | `127.0.0.1` | Interface do servidor no modo Node. Fora de `127.0.0.1`/`localhost`, o terminal (e responder e mandar mensagens pelo escritório) fica desligado. |
+| `FX_BIND` | `127.0.0.1` | Só Docker (no `.env`): onde a porta é publicada. `0.0.0.0` libera a rede local (e desliga o terminal e o que age sobre as sessões). |
+| `FX_CLAUDE_DIRS` | detecção automática | Pastas das contas, separadas por vírgula (ex.: `/caminho/conta1,/caminho/conta2`). No WSL, a detecção automática também observa (só para acompanhar) as pastas do Claude Code do Windows em `/mnt/<unidade>/Users/<você>/.claude*`. |
+| `FX_DATA_DIR` | `~/.fx-intelligence` | Onde o FX Intelligence guarda os próprios dados (nomes dos personagens e das salas, linha do tempo do timelapse e estatísticas do Meu dia). |
+| `FX_TIMELINE` | ligado | `0` desliga a gravação da linha do tempo (os dias já gravados continuam no timelapse). No Docker fica sempre ligado. |
+| `FX_USAGE_DIR` | `~/.fx-intelligence/usage` | Onde o mod (ou o tap de statusline) grava o uso. |
+| `FX_DEMO` | desligado | `1` liga o modo demonstração ao iniciar. |
+| `FX_ROOM_TITLES` | desligado | `1` dá a cada sala o título da sessão (a do agente principal) em vez do nome da pasta. O nome que você der em Renomear continua valendo. |
+| `FX_ALLOWED_HOSTS` | — | Nomes extras aceitos no endereço (ex.: `meu-mac.local`), além de `localhost` e IPs. |
+| `FX_TERMINAL` | ligado (só com acesso local) | `0` desliga o terminal, responder e mandar mensagens pelo escritório e o editor de personagem. Com a porta exposta eles já ficam desligados, sem opção de ligar. |
+| `FX_PTY` | desligado | `1` liga o terminal interativo (abrir, assumir e encerrar sessões do Claude Code pelo escritório; só com acesso local e fora do Docker) e o **Novo agente** (também no Docker, pelo `npm run codex:bridge`). Leia o aviso em [Privacidade e segurança](#privacidade-e-segurança). |
+| `FX_CLAUDE_BIN` | `claude` do PATH | O executável do Claude Code que o terminal interativo e o Novo agente rodam. |
+| `FX_REMOTE_ALLOW` | `permissions` | O que o [celular com login](#celular-com-login-e-https-aprovando-pedidos) pode fazer: `permissions`, `messages`, `terminal`, `spawn` (separados por vírgula) ou `none`. Os outros `FX_REMOTE_*` são escritos pelo `npm run remote:setup`. |
+| `FX_REMOTE_TRUST_PROXY` | — | IPs (separados por vírgula) do proxy reverso na frente da porta remota, para o freio do login usar o `X-Forwarded-For` e o cookie levar `Secure` com `X-Forwarded-Proto: https`. Sem ela os dois cabeçalhos são ignorados. |
+| `FX_MENSAGENS` | ligado (com o terminal) | `0` desliga só as mensagens pelo escritório (a caixa no terminal e nos detalhes do agente). |
+| `FX_CODEX` | ligado | `0` desliga o Codex no escritório. |
+| `FX_CODEX_DIRS` | detecção automática | Pastas do Codex, separadas por vírgula (no lugar de `~/.codex*` e `CODEX_HOME`). |
+| `FX_CODEX_BIN` | `codex` do PATH (no Windows, `codex.exe`) | O binário do Codex que entrega as mensagens (`codex queue`), no modo Node ou no `npm run codex:bridge`, e que o canal paralelo usa para se juntar ao daemon. |
+| `FX_OPENCODE_URL` | desligado | Endereço do servidor `opencode serve` (por exemplo `http://127.0.0.1:4096`), no modo Node. Só a origem: sem usuário, caminho nem parâmetros. Sem ela, o OpenCode fica desligado. |
+| `FX_OPENCODE_PASSWORD_FILE` | — | Arquivo com a senha do servidor (basic auth, usuário `opencode`). Lido ao iniciar o FX Intelligence; vence `FX_OPENCODE_PASSWORD`. |
+| `FX_OPENCODE_PASSWORD` | — | A senha do servidor, quando não há arquivo.|
+| `FX_EXTERNAL` | ligado | `0` desliga os agentes externos (`POST /api/external/events`, ver [Outras ferramentas](#outras-ferramentas-agentes-externos)). |
+| `FX_EXTERNAL_TTL` | `30` | Minutos sem eventos até um agente externo sair sozinho (1 a 1440).|
+| `FX_CODEX_APPSERVER` | ligado (só no modo Node, com o terminal) | `0` desliga o canal paralelo: aprovar pelo escritório os pedidos do `codex` no terminal ligado ao daemon (veja [Codex](#codex)). |
+| `FX_UPDATE_CHECK` | ligado | `0` desliga a verificação de versão nova (uma consulta às releases do repositório no GitHub a cada 6 h). |
+| `FX_EXPLICAR` | desligado | `claude` refina a explicação em linguagem simples dos pedidos de permissão com o Claude Code deste computador (`claude -p --model haiku`; usa o seu plano). Ver [Responder pelo escritório](#responder-pelo-escritório). |
+| `FX_LANG` | idioma do sistema (menos inglês), senão `pt-BR` | Idioma dos textos montados pelo servidor (atividades, avisos, logs): `pt-BR`, `en`, `es` ou `fr`. A interface segue o navegador ou a escolha em Configurações › Idioma. Ver [Idiomas](#idiomas). |
+| `FX_ACCOUNTS` | — | JSON para personalizar nome, letra ou cor, casado pelo nome da pasta da conta. Ex.: `[{"id":".claude-conta2","name":"Trabalho","short":"T","color":"#5cc97b"}]`. |
 
-**No Docker**, valem `HABBLAUD_PORT`, `HABBLAUD_BIND`, `HABBLAUD_ALLOWED_HOSTS`, `HABBLAUD_DEMO`, `HABBLAUD_ROOM_TITLES`, `HABBLAUD_TERMINAL`,
-`HABBLAUD_MENSAGENS`, `HABBLAUD_CODEX`, `HABBLAUD_UPDATE_CHECK`, `HABBLAUD_LANG`, `HABBLAUD_PTY`, os `HABBLAUD_WORLD*` e os
-`HABBLAUD_REMOTE_*` (no `.env` ou no ambiente) e `HABBLAUD_CLAUDE_DIRS`, `HABBLAUD_CODEX_DIRS`, `HABBLAUD_USAGE_DIR` e
-`HABBLAUD_ACCOUNTS` (lidas pelo `docker:up` no host); as demais ficam fixas dentro do container. Opções: `npm run docker:up -- --no-build` (sobe sem reconstruir),
+**No Docker**, valem `FX_PORT`, `FX_BIND`, `FX_ALLOWED_HOSTS`, `FX_DEMO`, `FX_ROOM_TITLES`, `FX_TERMINAL`,
+`FX_MENSAGENS`, `FX_CODEX`, `FX_UPDATE_CHECK`, `FX_LANG`, `FX_PTY`, os `FX_WORLD*` e os
+`FX_REMOTE_*` (no `.env` ou no ambiente) e `FX_CLAUDE_DIRS`, `FX_CODEX_DIRS`, `FX_USAGE_DIR` e
+`FX_ACCOUNTS` (lidas pelo `docker:up` no host); as demais ficam fixas dentro do container. Opções: `npm run docker:up -- --no-build` (sobe sem reconstruir),
 `npm run docker:down` (para) e `npm run docker:logs` (acompanha os logs).
 
-## Habblaud World
+## FX World
 
-O Habblaud World é uma cidade online em pixel art onde cada Habblaud vira um prédio, aceso ao vivo enquanto os agentes
+O FX World é uma cidade online em pixel art onde cada FX Intelligence vira um prédio, aceso ao vivo enquanto os agentes
 trabalham, e cada pessoa passeia com um personagem. **Vem ligado por padrão**, apontando para `server.habblaud.com`;
-**nada sai do computador até você criar a conta** e entrar, e `HABBLAUD_WORLD=0` desliga tudo. O acesso é liberado por
+**nada sai do computador até você criar a conta** e entrar, e `FX_WORLD=0` desliga tudo. O acesso é liberado por
 lista de espera.
 
-**Como configurar.** As variáveis abaixo (no `.env` ou no ambiente) são opcionais: sem elas, o Habblaud aponta para o
-servidor oficial. A seção aparece na janela **Habblaud World** (o botão de cidade na barra do topo) e só funciona pelo próprio computador (nunca pela porta do celular); a
-conta fica só aqui, em `~/.habblaud/world.json` (permissão 600; no Docker, no volume `/data`).
+**Como configurar.** As variáveis abaixo (no `.env` ou no ambiente) são opcionais: sem elas, o FX Intelligence aponta para o
+servidor oficial. A seção aparece na janela **FX World** (o botão de cidade na barra do topo) e só funciona pelo próprio computador (nunca pela porta do celular); a
+conta fica só aqui, em `~/.fx-intelligence/world.json` (permissão 600; no Docker, no volume `/data`).
 
 | Variável | Padrão | Para quê |
 | --- | --- | --- |
-| `HABBLAUD_WORLD_URL` | `https://server.habblaud.com` | Endereço do servidor do mundo, só `https://` ou `wss://` (sem caminho). |
-| `HABBLAUD_WORLD` | ligado | `0` desliga tudo do World (rotas e interface) e nada sai do computador. |
-| `HABBLAUD_WORLD_DEV` | desligado | `1` aceita um servidor do mundo local sem TLS: `http://127.0.0.1:<porta>` (o `npm run dev` já aceita) ou, de dentro do Docker, `http://host.docker.internal:<porta>`. |
+| `FX_WORLD_URL` | `https://server.habblaud.com` | Endereço do servidor do mundo, só `https://` ou `wss://` (sem caminho). |
+| `FX_WORLD` | ligado | `0` desliga tudo do World (rotas e interface) e nada sai do computador. |
+| `FX_WORLD_DEV` | desligado | `1` aceita um servidor do mundo local sem TLS: `http://127.0.0.1:<porta>` (o `npm run dev` já aceita) ou, de dentro do Docker, `http://host.docker.internal:<porta>`. |
 
 **Privacidade.** Nada do seu trabalho sai do computador. Do prédio saem só o tema, um andar por sala aberta (com um
 código aleatório que muda todo dia) e, de cada agente, se é principal ou subagente, a ferramenta, o status, a
 aparência, um nome sorteado e a faixa de tarefas concluídas no dia. Caminhos, nomes de projeto, títulos, comandos,
 mensagens, código, custo, modelo, branch e a sua conta do Claude nunca saem. A lista completa, campo a campo:
-[docs/world/privacidade.md](docs/world/privacidade.md). **Ver o que foi enviado**, no cartão Seu prédio, mostra o JSON
+[docs/world/privacidade.md](../world/privacidade.md). **Ver o que foi enviado**, no cartão Seu prédio, mostra o JSON
 exato da última remessa, com o tamanho em bytes e a resposta do mundo.
 
 **Conta e lista de espera.** Cadastro com e-mail, **nome de jogador** (3 a 20 caracteres, único no mundo: fica reservado
 para você enquanto espera na lista e vira o nome do personagem) e senha (12 caracteres ou mais; senhas que já vazaram
 são recusadas), código de 6 dígitos por e-mail e o aceite dos Termos de Uso e da Política de Privacidade. Toda conta
-entra numa lista de espera, e o acesso é liberado por lotes: o Habblaud aberto confere sozinho a cada 30 minutos. Até 3
+entra numa lista de espera, e o acesso é liberado por lotes: o FX Intelligence aberto confere sozinho a cada 30 minutos. Até 3
 computadores por conta (**Dispositivos**, com revogar).
 
 **Personagem.** O nome de jogador escolhido no cadastro (dá para trocar depois, uma vez a cada 30 dias), o mesmo editor
@@ -961,7 +970,7 @@ ao vivo. O cartão **Seu prédio** mostra a conexão, os andares, os agentes, a 
 remessa ou para o prédio (versão antiga, outro computador, conta suspensa ou banida), o motivo; conta suspensa ou
 banida ganha **Recorrer por e-mail**. Um prédio marcado como "não verificado" (números fora do plausível, em revisão)
 fica fora de placares e destaques e mostra **Contestar por e-mail**. Quando o mundo está em manutenção, o cartão diz, e
-o Habblaud tenta de novo sozinho.
+o FX Intelligence tenta de novo sozinho.
 
 **Visibilidade.** Ao vivo (andares, contadores e o status de cada personagem) ou **modo discreto** (só aceso ou apagado
 e o número de andares); fechado a visitas; esconder o país; os **tokens** do prédio só em faixas (até 100 mil, 1
@@ -971,14 +980,14 @@ milhão…), nunca o número nem o custo, e dá para desligar; placar e compacta
 **Cidade.** O botão **Mundo**, na barra do topo, troca o escritório pela cidade: anda-se com setas/WASD ou clicando, o
 cartão de cada prédio mostra andares, agentes e estado, e o minimapa fica no canto; pausado ou fora do mundo, o seu
 prédio fica apagado, mas dá para andar pela cidade. No modo demonstração (`?mock=1&world=approved&scene=city`, só
-prédios e pessoas fictícios): [a cidade](docs/screenshots/world-cidade.png) e
-[o cartão de um prédio](docs/screenshots/world-cartao.png).
+prédios e pessoas fictícios): [a cidade](../screenshots/world-cidade.png) e
+[o cartão de um prédio](../screenshots/world-cartao.png).
 
 **Visitas.** Perto da porta de um prédio, **Entrar (E)** leva para dentro: o escritório do dono ao vivo, com as salas de
 nomes fictícios e os agentes no status de agora, só para ver (nada de terminal, mensagens ou permissões, e nada do
 trabalho); prédio fechado a visitas só se vê por fora. No seu, você vê "N visitantes agora" (só a contagem, nunca quem).
-No modo demonstração: [a visita](docs/screenshots/world-visita.png) e
-[o painel da visita](docs/screenshots/world-visita-painel.png).
+No modo demonstração: [a visita](../screenshots/world-visita.png) e
+[o painel da visita](../screenshots/world-visita-painel.png).
 
 **Social.** Na cidade, sem nenhum texto livre: **L** curte o prédio perto da porta, **G** abre a roda de cumprimentos
 (frases prontas, traduzidas para quem lê) e **K** bate na porta de quem aceita; o cartão de cada pessoa tem
@@ -986,64 +995,64 @@ Cumprimentar, Bloquear e Denunciar, e o minimapa leva a um prédio pelo código 
 qualquer. Dentro de um prédio, **Curtir** e **Deixar um carimbo** na portaria (um por prédio por dia). Na praça, o
 termômetro da meta da semana da cidade e, quando ela bate, fogos. No escritório, o chip "❤️ N hoje" e o cartão "Enquanto
 você estava fora" com as visitas, os likes e os carimbos deixados na portaria (nunca quem); quem você bloqueou fica em
-**Bloqueados**, com **Desbloquear**. No modo demonstração: [a roda de cumprimentos](docs/screenshots/world-social.png) e
-[a praça com os fogos](docs/screenshots/world-praca.png).
+**Bloqueados**, com **Desbloquear**. No modo demonstração: [a roda de cumprimentos](../screenshots/world-social.png) e
+[a praça com os fogos](../screenshots/world-praca.png).
 
 **Pausar, sair, excluir.** **Pausar** apaga o prédio na hora e guarda o lote (com 30 dias pausado, ele some do mapa; 30
 dias depois, é retirado). **Sair do mundo** retira o prédio e libera o lote; a conta e o personagem continuam, e voltar
 cria um prédio novo. **Excluir conta** (em **Conta e dados**, com o código que chega por e-mail) tira o prédio e o
 perfil do mundo na hora, apaga a conta, os likes, os bloqueios, as denúncias feitas e os dispositivos do banco em 7 dias
-(e dos backups em até 30) e apaga o `world.json` deste computador. Sem notícias do Habblaud por 7 dias, o prédio some do
+(e dos backups em até 30) e apaga o `world.json` deste computador. Sem notícias do FX Intelligence por 7 dias, o prédio some do
 mapa e, 30 dias depois, é retirado; um e-mail avisa 3 dias antes (desligável em **Conta e dados**).
 
-**Exportar.** **Baixar meus dados** (em **Conta e dados**) salva `habblaud-world-dados.json` com o que o mundo guarda da
+**Exportar.** **Baixar meus dados** (em **Conta e dados**) salva `fx-world-dados.json` com o que o mundo guarda da
 sua conta: e-mail, datas, personagem, visibilidade, dispositivos, prédio, likes dados, bloqueios e denúncias feitas. Uma
 vez por dia.
 
-**Dados verdadeiros.** O World só funciona se os prédios forem de verdade: mudar o Habblaud para mandar andares,
+**Dados verdadeiros.** O World só funciona se os prédios forem de verdade: mudar o FX Intelligence para mandar andares,
 agentes, status, tokens ou personagens inventados ou inflados quebra os Termos de Uso e bane a conta (o servidor confere
-a plausibilidade de cada pacote). Mudar o Habblaud para qualquer outra coisa continua livre (MIT). Como o Habblaud fala
-com o World: [shared/world/README.md](shared/world/README.md).
+a plausibilidade de cada pacote). Mudar o FX Intelligence para qualquer outra coisa continua livre (MIT). Como o FX Intelligence fala
+com o World: [shared/world/README.md](../../shared/world/README.md).
 
 **Testar com um servidor do mundo local.** Para quem desenvolve o World, com o servidor do mundo rodando no próprio
 computador (por exemplo, em Docker, publicado na porta 4848):
 
-- Fora do Docker: `HABBLAUD_WORLD_URL=http://127.0.0.1:4848 npm run dev`.
-- Com o Habblaud no Docker: no `.env` desta pasta, `HABBLAUD_WORLD_URL=http://host.docker.internal:4848` e
-  `HABBLAUD_WORLD_DEV=1`; depois, `npm run docker:up`, que termina com a linha do World
-  (`Habblaud World: ligado: http://host.docker.internal:4848`, ou por que ficou desligado). O `docker-compose.yml` já liga
+- Fora do Docker: `FX_WORLD_URL=http://127.0.0.1:4848 npm run dev`.
+- Com o FX Intelligence no Docker: no `.env` desta pasta, `FX_WORLD_URL=http://host.docker.internal:4848` e
+  `FX_WORLD_DEV=1`; depois, `npm run docker:up`, que termina com a linha do World
+  (`FX World: ligado: http://host.docker.internal:4848`, ou por que ficou desligado). O `docker-compose.yml` já liga
   `host.docker.internal` ao host (`extra_hosts` com `host-gateway`; no Docker Desktop o nome já existe). No Linux, o
   servidor do mundo precisa escutar numa interface que o container alcança (`0.0.0.0` ou o IP da ponte do Docker): uma
   porta publicada só em `127.0.0.1` do host não responde por `host-gateway`.
-- Sem TLS, só com `HABBLAUD_WORLD_DEV=1` (ou `--dev`) e só para `127.0.0.1` e `host.docker.internal`; fora disso, só
+- Sem TLS, só com `FX_WORLD_DEV=1` (ou `--dev`) e só para `127.0.0.1` e `host.docker.internal`; fora disso, só
   `https://` ou `wss://`. O servidor do mundo precisa aceitar o nome usado na URL como o host do jogo (senão responde
   `421`).
 
 Como a seção fica, no modo demonstração (`?mock=1&world=logged_out`, `waiting` ou `approved`):
-[sem conta](docs/screenshots/world-sem-conta.png), [lista de espera](docs/screenshots/world-lista-de-espera.png),
-[personagem](docs/screenshots/world-personagem.png), [Seu prédio](docs/screenshots/world-predio.png) e
-[o que foi enviado](docs/screenshots/world-enviado.png).
+[sem conta](../screenshots/world-sem-conta.png), [lista de espera](../screenshots/world-lista-de-espera.png),
+[personagem](../screenshots/world-personagem.png), [Seu prédio](../screenshots/world-predio.png) e
+[o que foi enviado](../screenshots/world-enviado.png).
 
 ### Logo da sua empresa
 
-Coloque um PNG na pasta `brand/` dentro da pasta de dados (`~/.habblaud/brand/`, ou a de `HABBLAUD_DATA_DIR`):
+Coloque um PNG na pasta `brand/` dentro da pasta de dados (`~/.fx-intelligence/brand/`, ou a de `FX_DATA_DIR`):
 
 | Arquivo | Onde aparece |
 | --- | --- |
 | `logo.png` | Ícone da barra superior e da tela de abertura, favicon e ícones do app. Use uma imagem quadrada de 256×256 ou maior, de preferência com fundo transparente. |
 | `signage.png` (opcional) | Placa na parede da recepção. Formato largo (ex.: 64×16 em pixel art ou 256×64). Sem ele, a placa mostra o `logo.png`. |
 
-Basta recarregar a página, sem reiniciar. Para voltar à marca do Habblaud, apague os arquivos. O navegador guarda o
+Basta recarregar a página, sem reiniciar. Para voltar à marca do FX Intelligence, apague os arquivos. O navegador guarda o
 favicon por conta própria: se a aba continuar com o ícone antigo, abra o endereço numa aba anônima para conferir.
 
 **No Docker**, a pasta de dados é o volume `/data`:
 
 ```bash
-docker compose exec habblaud mkdir -p /data/brand
-docker compose cp ./logo.png habblaud:/data/brand/logo.png
+docker compose exec fx-intelligence mkdir -p /data/brand
+docker compose cp ./logo.png fx-intelligence:/data/brand/logo.png
 ```
 
-O nome "Habblaud" ao lado do ícone e a imagem de prévia ao compartilhar o link continuam os do projeto.
+O nome "FX Intelligence" ao lado do ícone e a imagem de prévia ao compartilhar o link continuam os do projeto.
 
 
 ## Como funciona
@@ -1080,7 +1089,7 @@ shared/   protocolo (types.ts), atividades em PT-BR, nomes, simulador de demonst
 server/   servidor HTTP + SSE: contas e uso, leitura das sessões e transcripts, modelo do escritório
 client/   Vite: src/art (pixel art procedural), src/world (o escritório no canvas), src/ui (interface)
 scripts/  build do servidor, docker-up, instaladores (mod, tap de statusline e hook de permissão) e screenshots
-mod/      o mod do Habblaud e os plugins de permissões e de mensagens (plugins do Claude Code; marketplace em .claude-plugin/)
+mod/      o mod do FX Intelligence e os plugins de permissões e de mensagens (plugins do Claude Code; marketplace em .claude-plugin/)
 ```
 
 | Rota | Descrição |
@@ -1102,11 +1111,11 @@ mod/      o mod do Habblaud e os plugins de permissões e de mensagens (plugins 
 | `POST /api/rooms/rename` | `{"id": sala, "name": nome}` renomeia a sala (vazio volta ao nome da pasta); o nome fica em `rooms.json`, na pasta de dados. Só com acesso local. |
 | `GET /api/mod/summary` | Para o mod do Claude Code: versão, quantos agentes, quantos trabalham e quem precisa de você (sem o demo e, com `?account=&session=`, sem a própria sessão). |
 | `/api/permissions…` | Responder pelo escritório: o hook de permissão registra o pedido (permissão ou pergunta) e espera; a página busca o detalhe e decide ou responde. Só com acesso local; as chamadas do hook do Codex vindas de fora do loopback (Docker) só valem com a prova da chave do hook. |
-| `/api/messages…` e `/api/mod/inbox…` | Mandar mensagens: a página deixa a mensagem na fila e acompanha a entrega; o plugin `habblaud-mensagens` a busca, entrega à sessão e confirma. Só com acesso local. |
-| `POST /api/codex/events` | Eventos dos hooks do Codex (sessão aberta, ferramenta, aprovação, fim do turno). Só com acesso local: pelo loopback ou, no Docker, com a prova da chave do hook (`~/.habblaud/codex-hook.key`). |
+| `/api/messages…` e `/api/mod/inbox…` | Mandar mensagens: a página deixa a mensagem na fila e acompanha a entrega; o plugin `fx-intelligence-mensagens` a busca, entrega à sessão e confirma. Só com acesso local. |
+| `POST /api/codex/events` | Eventos dos hooks do Codex (sessão aberta, ferramenta, aprovação, fim do turno). Só com acesso local: pelo loopback ou, no Docker, com a prova da chave do hook (`~/.fx-intelligence/codex-hook.key`). |
 | `/api/codex/bridge/poll` e `/ack` | O `npm run codex:bridge` busca as mensagens para o Codex e confirma a entrega. Só com acesso local. |
 
-Mais detalhes do servidor em [`server/README.md`](server/README.md).
+Mais detalhes do servidor em [`server/README.md`](../../server/README.md).
 
 </details>
 
@@ -1117,13 +1126,13 @@ Mais detalhes do servidor em [`server/README.md`](server/README.md).
 | --- | --- | --- |
 | `<conta>/sessions/` | `/claude/<conta>/sessions` (somente leitura) | Sessões abertas e seus status. |
 | `<conta>/projects/` | `/claude/<conta>/projects` (somente leitura) | Transcripts das sessões e dos subagentes. |
-| `~/.habblaud/usage/` | `/usage` (somente leitura) | Uso capturado pelo mod (ou pelo tap de statusline). |
+| `~/.fx-intelligence/usage/` | `/usage` (somente leitura) | Uso capturado pelo mod (ou pelo tap de statusline). |
 | `<pasta do Codex>/sessions/`, `archived_sessions/`, `thread-writer-locks/` e `session_index.jsonl` | `/codex/<conta>/...` (somente leitura) | Conversas do Codex, travas das sessões abertas e nomes das conversas. A pasta do Codex sem `sessions/` fica de fora. |
-| `~/.habblaud/codex-hook.key` | `/keys/codex-hook.key` (somente leitura) | Chave do hook do Codex (o `docker:up` cria se faltar): no container, os eventos e pedidos do hook chegam pela rede do Docker e só valem com a prova dela. No Linux com o Docker Engine e o seu uid diferente de 1000 (o do usuário do container), a chave fica com modo 0640 e o container ganha o grupo dela (`group_add`), para conseguir lê-la, desde que esse grupo seja só seu (senão o `docker:up` avisa e a chave continua 0600). |
-| volume `habblaud-data` | `/data` | Dados do próprio Habblaud (nomes dos personagens, linha do tempo do timelapse e estatísticas do Meu dia). |
-| `~/.habblaud/remote-tls/server/` | `/remote-tls` (somente leitura) | Só depois do `npm run remote:setup`: o certificado e a chave do servidor do [celular com login](#celular-com-login-e-https-aprovando-pedidos) (nunca a chave da CA). |
+| `~/.fx-intelligence/codex-hook.key` | `/keys/codex-hook.key` (somente leitura) | Chave do hook do Codex (o `docker:up` cria se faltar): no container, os eventos e pedidos do hook chegam pela rede do Docker e só valem com a prova dela. No Linux com o Docker Engine e o seu uid diferente de 1000 (o do usuário do container), a chave fica com modo 0640 e o container ganha o grupo dela (`group_add`), para conseguir lê-la, desde que esse grupo seja só seu (senão o `docker:up` avisa e a chave continua 0600). |
+| volume `fx-intelligence-data` | `/data` | Dados do próprio FX Intelligence (nomes dos personagens, linha do tempo do timelapse e estatísticas do Meu dia). |
+| `~/.fx-intelligence/remote-tls/server/` | `/remote-tls` (somente leitura) | Só depois do `npm run remote:setup`: o certificado e a chave do servidor do [celular com login](#celular-com-login-e-https-aprovando-pedidos) (nunca a chave da CA). |
 
-Com `HABBLAUD_CODEX=0` (no `.env` ou no ambiente), nada do Codex é montado. A pasta da conta **nunca** é montada inteira
+Com `FX_CODEX=0` (no `.env` ou no ambiente), nada do Codex é montado. A pasta da conta **nunca** é montada inteira
 (lá ficam credenciais e configurações). O container roda como usuário sem privilégios, com sistema de arquivos
 somente leitura, sem capabilities extras e com `no-new-privileges`. Os metadados das contas (letra, e-mail,
 organização) são lidos no host pelo `docker:up` e passados ao container.
@@ -1132,27 +1141,27 @@ organização) são lidos no host pelo `docker:up` e passados ao container.
 
 ## Privacidade e segurança
 
-- **Só leitura:** o Habblaud nunca grava nas pastas do Claude Code. As exceções são os instaladores, que você roda:
+- **Só leitura:** o FX Intelligence nunca grava nas pastas do Claude Code. As exceções são os instaladores, que você roda:
   o `npm run mod:install` / `mod:uninstall` usa o próprio `claude plugin` (que registra o marketplace e os plugins
   no `settings.json` e em `<conta>/plugins/`) e, na instalação, tira o tap e o hook antigos com backup; no jeito
   antigo, o `npm run usage:install` / `usage:uninstall` muda só o `statusLine.command` do `settings.json` e o
   `npm run hooks:install` / `hooks:uninstall`, só a lista `hooks.PermissionRequest` — sempre com backup antes.
 - **O mod:** roda dentro de cada sessão do Claude Code, com as suas permissões (como todo mod), e faz só o que está
-  listado em [`mod/README.md`](mod/README.md) — `claude plugin validate mod/habblaud` mostra os eventos e as chamadas,
+  listado em [`mod/README.md`](../../mod/README.md) — `claude plugin validate mod/fx-intelligence` mostra os eventos e as chamadas,
   sem rodar nada. Grava só os percentuais de uso de 5 horas e da semana (e quando reiniciam) em
-  `~/.habblaud/usage/<conta>.json`; para a linha de "precisa de você" e o `/habblaud`, só fala com o Habblaud em
+  `~/.fx-intelligence/usage/<conta>.json`; para a linha de "precisa de você" e o `/fx-intelligence`, só fala com o FX Intelligence em
   `127.0.0.1`. Não lê a conversa, não chama o modelo e não envia nada para fora do computador. Ele é lido desta
   pasta: o que estiver nela (inclusive depois de um `git pull`) é o que roda. O plugin de mensagens
-  (`habblaud-mensagens`) é separado justamente porque age: digita na sessão o que você mandou pelo escritório.
+  (`fx-intelligence-mensagens`) é separado justamente porque age: digita na sessão o que você mandou pelo escritório.
 - **Só local, por padrão:** o servidor só aceita conexões do próprio computador; liberar a rede local é opcional.
-  Não há telemetria. A única chamada externa é a verificação de versão nova: a cada 6 horas, uma consulta anônima,
-  sem token, à API pública do GitHub (`api.github.com/repos/marmottajr/habblaud/releases/latest`). Ela não envia nada
+  Não há telemetria. Além do saldo da DeepSeek (só com a chave configurada), a chamada externa é a verificação de versão nova: a cada 6 horas, uma consulta anônima,
+  sem token, à API pública do GitHub (`api.github.com/repos/FxNunesDev/fx-intelligence/releases/latest`). Ela não envia nada
   sobre as suas sessões; o GitHub vê só o seu IP e a versão em uso, que vai no `User-Agent`.
-  `HABBLAUD_UPDATE_CHECK=0` desliga a consulta.
-  O [Habblaud World](#habblaud-world) (ligado por padrão) só manda algo ao servidor do mundo depois de você criar a
-  conta e entrar, e só o que está em [o que sai](docs/world/privacidade.md); `HABBLAUD_WORLD=0` desliga tudo.
+  `FX_UPDATE_CHECK=0` desliga a consulta.
+  O [FX World](#fx-world) (ligado por padrão) só manda algo ao servidor do mundo depois de você criar a
+  conta e entrar, e só o que está em [o que sai](../world/privacidade.md); `FX_WORLD=0` desliga tudo.
   O [celular com login](#celular-com-login-e-https-aprovando-pedidos) também, e ele só existe depois do `npm run remote:setup`.
-- **Sem credenciais:** o Habblaud não lê senhas nem tokens de acesso. Do `.claude.json` de cada conta aproveita só o
+- **Credenciais:** fora a chave da DeepSeek, usada só para consultar o saldo, o FX Intelligence não lê senhas nem tokens de acesso. Do `.claude.json` de cada conta aproveita só o
   e-mail, a organização e o cache do `/usage`; o uso ao vivo vem do mod (ou do tap de statusline).
 - **Segredos mascarados:** tokens e senhas com formato conhecido (`Bearer`, `-u usuário:senha`, `TOKEN=`, chaves
   `sk-…`, `ghp_…`, `AKIA…`, JWTs, senhas em URLs) viram `***` antes de chegar ao navegador, sempre antes de qualquer
@@ -1160,19 +1169,19 @@ organização) são lidos no host pelo `docker:up` e passados ao container.
 - **Protegido contra sites maliciosos:** o servidor recusa endereços que não sejam `localhost`/IP (DNS rebinding) e
   `POST` vindos de outras origens (CSRF), e não deixa a página ser embutida em outros sites.
 - **Terminal só local:** a conversa completa das sessões (e o histórico das sessões encerradas, com os
-  títulos) só sai do servidor com o Habblaud acessível apenas pelo próprio computador (`HABBLAUD_HOST` local no Node;
-  `HABBLAUD_BIND` local no Docker) — não há como
+  títulos) só sai do servidor com o FX Intelligence acessível apenas pelo próprio computador (`FX_HOST` local no Node;
+  `FX_BIND` local no Docker) — não há como
   ligá-lo com a porta exposta — e cada pedido precisa vir por `localhost`/`127.0.0.1`: IPs da rede e nomes de
-  `HABBLAUD_ALLOWED_HOSTS` (proxies, túneis) são recusados. Segredos são mascarados e textos longos truncados antes
-  de chegar ao navegador; no modo demonstração, a conversa é fictícia. `HABBLAUD_TERMINAL=0` desliga de vez.
-  A única exceção é o [celular com login](#celular-com-login-e-https-aprovando-pedidos), e só com `terminal` no `HABBLAUD_REMOTE_ALLOW`.
+  `FX_ALLOWED_HOSTS` (proxies, túneis) são recusados. Segredos são mascarados e textos longos truncados antes
+  de chegar ao navegador; no modo demonstração, a conversa é fictícia. `FX_TERMINAL=0` desliga de vez.
+  A única exceção é o [celular com login](#celular-com-login-e-https-aprovando-pedidos), e só com `terminal` no `FX_REMOTE_ALLOW`.
 - **Linha do tempo do timelapse:** só os resumos que já aparecem na tela (atividade em uma linha, status, títulos,
-  uso das contas, sem e-mails, comandos completos ou conversas), gravados em `~/.habblaud/timeline/` e apagados depois
-  de 7 dias. `HABBLAUD_TIMELINE=0` desliga a gravação.
+  uso das contas, sem e-mails, comandos completos ou conversas), gravados em `~/.fx-intelligence/timeline/` e apagados depois
+  de 7 dias. `FX_TIMELINE=0` desliga a gravação.
 - **Responder pelo escritório, só local:** aprovar ou recusar age sobre as sessões, então segue a mesma trava do
   terminal (bind local, `Host` local, nada de proxies ou túneis) e só existe com o hook de permissão (o do plugin
-  `habblaud-permissoes` ou o do jeito antigo) instalado por você. As respostas exigem JSON e origem local (um site
-  aberto no navegador não consegue mandá-las), o hook só fala com `127.0.0.1` e, na dúvida — Habblaud fora do ar,
+  `fx-intelligence-permissoes` ou o do jeito antigo) instalado por você. As respostas exigem JSON e origem local (um site
+  aberto no navegador não consegue mandá-las), o hook só fala com `127.0.0.1` e, na dúvida — FX Intelligence fora do ar,
   erro, tempo esgotado —, sai sem decidir: vale o terminal. O comando completo ou o diff só saem do servidor para
   quem abriu a página pelo próprio computador. "Sempre permitir" só aplica uma regra que o próprio Claude Code sugeriu
   para aquele pedido. Atenção: qualquer programa ou pessoa que consiga abrir `http://localhost:4747` nesta máquina
@@ -1184,48 +1193,48 @@ organização) são lidos no host pelo `docker:up` e passados ao container.
   então um site aberto no navegador não consegue mandar), mas **qualquer programa desta máquina** que fale com
   `http://localhost:4747` — inclusive um agente rodando um comando — consegue deixar uma mensagem para outra sessão
   que tenha o plugin. Se isso não serve para você (computador compartilhado, agentes rodando sem supervisão), não
-  instale o plugin (`npm run mod:install -- --sem-mensagens`) ou desligue com `HABBLAUD_MENSAGENS=0`. O texto das
+  instale o plugin (`npm run mod:install -- --sem-mensagens`) ou desligue com `FX_MENSAGENS=0`. O texto das
   mensagens não é gravado: some do servidor assim que é entregue.
-  Pelo [celular com login](#celular-com-login-e-https-aprovando-pedidos), só com `messages` no `HABBLAUD_REMOTE_ALLOW`.
-- **Terminal interativo, opt-in — e com um aviso:** com `HABBLAUD_PTY=1`, o escritório abre o Claude Code em
+  Pelo [celular com login](#celular-com-login-e-https-aprovando-pedidos), só com `messages` no `FX_REMOTE_ALLOW`.
+- **Terminal interativo, opt-in — e com um aviso:** com `FX_PTY=1`, o escritório abre o Claude Code em
   qualquer pasta, digita nele (inclusive `!comando`, que roda no shell) e encerra ou assume sessões abertas noutros
   terminais. Segue a mesma trava do terminal (bind local, `Host` local, nada de proxies ou túneis) e cada pedido
   precisa vir do próprio computador, com origem local (um site aberto no navegador não consegue mandar). Mesmo assim,
   **qualquer programa desta máquina** que fale com `http://localhost:4747` — inclusive um agente rodando um comando —
-  ganha esse poder. Antes de encerrar um processo de fora, o Habblaud confere no registro de sessões e no sistema que
+  ganha esse poder. Antes de encerrar um processo de fora, o FX Intelligence confere no registro de sessões e no sistema que
   aquele PID ainda é aquele Claude Code (mesmo início e executável). Em computadores compartilhados ou com agentes
   rodando sem supervisão, deixe desligado.
 - **Celular com login, opt-in:** só existe depois do `npm run remote:setup`. Uma segunda porta com HTTPS (uma CA local
   que só assina nomes `.local`, `localhost`, o endereço próprio e IPs privados), usuário e senha (só o hash scrypt fica
   guardado); a sessão é um cookie `HttpOnly`, `SameSite=Strict` e `Secure` assinado com HMAC. Nessa porta, o que vale
-  vem do `HABBLAUD_REMOTE_ALLOW` (por padrão, só responder pedidos de permissão), nunca do cabeçalho Host; as rotas
+  vem do `FX_REMOTE_ALLOW` (por padrão, só responder pedidos de permissão), nunca do cabeçalho Host; as rotas
   dos hooks, dos plugins e do auxiliar do host, o terminal interativo, o editor de personagem e renomear salas nunca
   valem por ela. Quem tem a senha ganha o que você liberou: escolha uma forte e libere só o que precisa. A chave da CA
-  fica em `~/.habblaud/remote-tls/ca` e nunca vai para o container.
-- **Novo agente, opt-in:** com `HABBLAUD_PTY=1`, o escritório começa sessões do Claude Code com o pedido que você
+  fica em `~/.fx-intelligence/remote-tls/ca` e nunca vai para o container.
+- **Novo agente, opt-in:** com `FX_PTY=1`, o escritório começa sessões do Claude Code com o pedido que você
   escreveu, na pasta que você escolher — vale o mesmo aviso do terminal interativo. Os anexos são gravados em
-  `~/.habblaud/attachments/` (pasta 700, arquivos 600). No Docker, quem começa as sessões é o auxiliar do host
+  `~/.fx-intelligence/attachments/` (pasta 700, arquivos 600). No Docker, quem começa as sessões é o auxiliar do host
   (`npm run codex:bridge`), que também só lê os arquivos das entregas de pastas de projeto conhecidas (as que o Claude
   Code tem em `<conta>/projects`), da pasta temporária e dos anexos.
 - **Editor de personagem, só local:** salvar ou voltar ao sorteio muda o escritório e grava em `names.json`, então
   segue a mesma trava do terminal (bind local, `Host` local, nada de proxies ou túneis): sem ela, o lápis não aparece
-  e o servidor responde `403`. As mudanças exigem JSON e origem local. `HABBLAUD_TERMINAL=0` desliga junto.
+  e o servidor responde `403`. As mudanças exigem JSON e origem local. `FX_TERMINAL=0` desliga junto.
 - **Estatísticas do Meu dia:** só números agregados (tempo por status, contagens, tokens, custo) com nomes de projeto,
-  conta e agente, guardados em `HABBLAUD_DATA_DIR/stats/` por 30 dias — nada da conversa.
-- **Codex:** o Habblaud lê só as conversas (`sessions/`, `archived_sessions/`), os nomes delas
+  conta e agente, guardados em `FX_DATA_DIR/stats/` por 30 dias — nada da conversa.
+- **Codex:** o FX Intelligence lê só as conversas (`sessions/`, `archived_sessions/`), os nomes delas
   (`session_index.jsonl`) e as travas das sessões abertas (`thread-writer-locks/`), que ele só sonda, sem nunca
   travar; no Docker, só esses itens são montados, somente leitura. Nunca lê o `auth.json`, o `config.toml`, o ambiente
   do shell (`shell_snapshots/`), o histórico de prompts, os logs nem os bancos do Codex, e não mostra os ids da conta
   ChatGPT. O `npm run codex:install` só acrescenta grupos no `hooks.json` (com backup; os de outros apps ficam no mesmo
-  lugar) e grava `~/.habblaud/codex-hook.json`; a aprovação dos hooks é sempre sua, em `/hooks`. Os hooks só falam com
-  `127.0.0.1` e só aceitam uma decisão que traga a prova da chave local `~/.habblaud/codex-hook.key` (fora da pasta do
-  Codex): quem ocupar a porta com o Habblaud parado não aprova nada. Para o canal paralelo, o Habblaud roda
+  lugar) e grava `~/.fx-intelligence/codex-hook.json`; a aprovação dos hooks é sempre sua, em `/hooks`. Os hooks só falam com
+  `127.0.0.1` e só aceitam uma decisão que traga a prova da chave local `~/.fx-intelligence/codex-hook.key` (fora da pasta do
+  Codex): quem ocupar a porta com o FX Intelligence parado não aprova nada. Para o canal paralelo, o FX Intelligence roda
   `codex app-server daemon version` e `codex app-server proxy` com a pasta da conta: só se junta a um daemon que já
   está rodando e a conversas que ele já tem carregadas, nunca inicia nem configura o daemon nem carrega uma conversa, e
   o canal não grava nada na pasta do Codex. Fora o `codex:install`, a
   única escrita lá é a do próprio Codex: o `codex queue` que entrega uma mensagem guarda a fila no estado dele (só
   quando você manda uma). As mensagens ao Codex têm o mesmo aviso das do Claude Code: qualquer programa desta máquina
-  que fale com o Habblaud consegue deixar uma mensagem na fila de uma sessão.
+  que fale com o FX Intelligence consegue deixar uma mensagem na fila de uma sessão.
 - **O que aparece na tela:** resumos das atividades (ferramenta, arquivo, comando ou consulta), títulos das sessões,
   tarefas e estatísticas (e, no terminal, a conversa). Não exponha a porta em redes em que você não
   confia.
@@ -1240,9 +1249,9 @@ organização) são lidos no host pelo `docker:up` e passados ao container.
 | `npm run build` / `npm start` | Compila e roda a versão de produção. |
 | `npm test` | Testes (Vitest). |
 | `npm run typecheck` | Verificação de tipos de cliente, servidor e scripts. |
-| `claude plugin test mod/habblaud` | Testes do mod (sem sessão, conta nem rede); idem para `mod/habblaud-mensagens`. |
-| `claude plugin validate .` | Valida o marketplace (`.claude-plugin/marketplace.json`); com `mod/habblaud`, `mod/habblaud-permissoes` ou `mod/habblaud-mensagens`, valida o plugin e lista os eventos e as chamadas do mod. |
-| `claude --plugin-dir mod/habblaud` | Abre uma sessão com o mod desta pasta, sem instalar (edite e rode `/reload-plugins`). |
+| `claude plugin test mod/fx-intelligence` | Testes do mod (sem sessão, conta nem rede); idem para `mod/fx-intelligence-mensagens`. |
+| `claude plugin validate .` | Valida o marketplace (`.claude-plugin/marketplace.json`); com `mod/fx-intelligence`, `mod/fx-intelligence-permissoes` ou `mod/fx-intelligence-mensagens`, valida o plugin e lista os eventos e as chamadas do mod. |
+| `claude --plugin-dir mod/fx-intelligence` | Abre uma sessão com o mod desta pasta, sem instalar (edite e rode `/reload-plugins`). |
 | `npm run mod:status` | Mostra, por conta, o marketplace, os plugins e as versões instaladas. |
 | `npm run demo:timeline` | Gera uma linha do tempo fictícia (simulador do modo demonstração) para o timelapse. |
 | `npm run release` | Publica a versão do `package.json` no GitHub (tag e release com as notas do `CHANGELOG.md`). |
@@ -1251,27 +1260,27 @@ Para tirar screenshots sem abrir o seu navegador, `scripts/shot.mjs` usa um Chro
 Na primeira vez, baixe o navegador (uma vez só): `npx playwright-core install chromium-headless-shell`.
 
 ```bash
-node scripts/shot.mjs 'http://localhost:4747/?mock=1&speed=3' /tmp/habblaud.png --size 1400x900 --wait 4000
+node scripts/shot.mjs 'http://localhost:4747/?mock=1&speed=3' /tmp/fx-intelligence.png --size 1400x900 --wait 4000
 ```
 
-No console do navegador, `habblaud.world.debug` tem ferramentas para testar cenas (ex.:
-`habblaud.world.debug.setHour(21)` para ver a noite). Para fixar a hora já ao abrir, use `?hora=21:30` na URL.
+No console do navegador, `fxIntelligence.world.debug` tem ferramentas para testar cenas (ex.:
+`fxIntelligence.world.debug.setHour(21)` para ver a noite). Para fixar a hora já ao abrir, use `?hora=21:30` na URL.
 
 **Timelapse só com dados fictícios** (ex.: para gravar um GIF): `npm run demo:timeline` roda o simulador do modo
 demonstração offline e grava um dia inteiro (por padrão, ontem das 9h às 19h, com manhã cheia, almoço mais vazio e
-pico à tarde) em `<tmp>/habblaud-demo/timeline/`. Depois suba um Habblaud que só leia essa pasta e não mostre as suas
+pico à tarde) em `<tmp>/fx-intelligence-demo/timeline/`. Depois suba um FX Intelligence que só leia essa pasta e não mostre as suas
 sessões, e abra o Timelapse:
 
 ```bash
-npm run demo:timeline -- --data-dir /tmp/habblaud-demo        # opções: --date, --start 8:30, --hours, --sessions, --seed
-mkdir -p /tmp/habblaud-demo/vazio
-HABBLAUD_DATA_DIR=/tmp/habblaud-demo HABBLAUD_TIMELINE=0 HABBLAUD_CLAUDE_DIRS=/tmp/habblaud-demo/vazio \
-  HABBLAUD_PORT=4848 npm start                                 # depois de npm run build; abra http://localhost:4848
+npm run demo:timeline -- --data-dir /tmp/fx-intelligence-demo        # opções: --date, --start 8:30, --hours, --sessions, --seed
+mkdir -p /tmp/fx-intelligence-demo/vazio
+FX_DATA_DIR=/tmp/fx-intelligence-demo FX_TIMELINE=0 FX_CLAUDE_DIRS=/tmp/fx-intelligence-demo/vazio \
+  FX_PORT=4848 npm start                                 # depois de npm run build; abra http://localhost:4848
 ```
 
-`HABBLAUD_TIMELINE=0` evita gravar nessa pasta; com a gravação ligada, dias com mais de 7 dias são apagados.
+`FX_TIMELINE=0` evita gravar nessa pasta; com a gravação ligada, dias com mais de 7 dias são apagados.
 
-**Publicar uma versão:** toda versão tem a sua seção no [`CHANGELOG.md`](CHANGELOG.md), com o que entrou. Durante o
+**Publicar uma versão:** toda versão tem a sua seção no [`CHANGELOG.md`](../../CHANGELOG.md), com o que entrou. Durante o
 trabalho, anote as mudanças em "Não lançado". Para lançar:
 
 1. Suba o número com `npm version minor --no-git-tag-version` (ou `patch`, numa versão só de correções).
@@ -1279,7 +1288,7 @@ trabalho, anote as mudanças em "Não lançado". Para lançar:
    atualize os links do fim. O `npm test` falha se a versão do `package.json` não tiver seção.
 3. Faça o merge na `main` e rode `npm run release` (precisa do [`gh`](https://cli.github.com/) autenticado; `-- --dry-run`
    só mostra as notas). O script cria a tag `v0.3.0` e a release com o texto da seção. A partir daí, quem usa o
-   Habblaud vê o selo **Nova versão**.
+   FX Intelligence vê o selo **Nova versão**.
 
 ## Solução de problemas
 
@@ -1288,7 +1297,7 @@ trabalho, anote as mudanças em "Não lançado". Para lançar:
 
 Só aparecem sessões **abertas** do Claude Code. Confira se há alguma rodando e se a conta foi detectada em
 `http://localhost:4747/api/health`. Se as pastas das contas estiverem em outro lugar, use
-`HABBLAUD_CLAUDE_DIRS=/caminho/conta1,/caminho/conta2`.
+`FX_CLAUDE_DIRS=/caminho/conta1,/caminho/conta2`.
 
 </details>
 
@@ -1308,7 +1317,7 @@ do percentual quer dizer que a janela reiniciou desde a última coleta.
 Rode `npm run mod:status`: ele mostra a versão do Claude Code (o mod precisa da 2.1.287 ou mais nova) e, por conta,
 se o marketplace aponta para esta pasta e se os plugins estão instalados e ligados. Numa sessão aberta antes da
 instalação, rode `/reload-plugins`; o `/plugin` mostra, embaixo das abas, os mods carregados (ex.:
-`1 mod active · habblaud`). Mods não rodam com `"disableAllHooks": true` no `settings.json` da conta nem com
+`1 mod active · fx-intelligence`). Mods não rodam com `"disableAllHooks": true` no `settings.json` da conta nem com
 `claude --safe-mode`.
 
 </details>
@@ -1316,8 +1325,8 @@ instalação, rode `/reload-plugins`; o `/plugin` mostra, embaixo das abas, os m
 <details>
 <summary><b>"A porta 4747 já está em uso"</b></summary>
 
-Outro Habblaud (Node ou Docker) já está rodando. Pare-o (`npm run docker:down`, ou Ctrl+C no terminal do
-`npm start`) ou use outra porta: `HABBLAUD_PORT=4848 npm run docker:up` (Docker) ou `HABBLAUD_PORT=4848 npm start`
+Outro FX Intelligence (Node ou Docker) já está rodando. Pare-o (`npm run docker:down`, ou Ctrl+C no terminal do
+`npm start`) ou use outra porta: `FX_PORT=4848 npm run docker:up` (Docker) ou `FX_PORT=4848 npm start`
 (Node).
 
 </details>
@@ -1325,9 +1334,9 @@ Outro Habblaud (Node ou Docker) já está rodando. Pare-o (`npm run docker:down`
 <details>
 <summary><b>Não abre no celular</b></summary>
 
-Confira se criou o `.env` com `HABBLAUD_BIND=0.0.0.0` e recriou o container (`npm run docker:up -- --no-build`), se
+Confira se criou o `.env` com `FX_BIND=0.0.0.0` e recriou o container (`npm run docker:up -- --no-build`), se
 o celular está no mesmo Wi-Fi e se o firewall do computador permite conexões na porta 4747. Por IP funciona direto;
-para abrir por um nome (ex.: `meu-mac.local`), acrescente `HABBLAUD_ALLOWED_HOSTS=meu-mac.local` (no Docker, no mesmo
+para abrir por um nome (ex.: `meu-mac.local`), acrescente `FX_ALLOWED_HOSTS=meu-mac.local` (no Docker, no mesmo
 `.env`).
 
 </details>
@@ -1335,9 +1344,9 @@ para abrir por um nome (ex.: `meu-mac.local`), acrescente `HABBLAUD_ALLOWED_HOST
 <details>
 <summary><b>O terminal não abre</b></summary>
 
-O terminal só existe com o Habblaud acessível apenas pelo próprio computador. Confira se o `.env` não tem
-`HABBLAUD_BIND=0.0.0.0` (ou, no modo Node, se não usou `HABBLAUD_HOST=0.0.0.0`) nem `HABBLAUD_TERMINAL=0`, e abra por
-`http://localhost:4747` (pelo IP da rede ou por um nome de `HABBLAUD_ALLOWED_HOSTS` ele é recusado). No Docker, um container
+O terminal só existe com o FX Intelligence acessível apenas pelo próprio computador. Confira se o `.env` não tem
+`FX_BIND=0.0.0.0` (ou, no modo Node, se não usou `FX_HOST=0.0.0.0`) nem `FX_TERMINAL=0`, e abra por
+`http://localhost:4747` (pelo IP da rede ou por um nome de `FX_ALLOWED_HOSTS` ele é recusado). No Docker, um container
 criado antes desse recurso precisa ser recriado: `npm run docker:up`. O log de inicialização (`npm run docker:logs`)
 diz se o terminal está ligado e, se não estiver, por quê.
 
@@ -1346,11 +1355,11 @@ diz se o terminal está ligado e, se não estiver, por quê.
 <details>
 <summary><b>O pedido de permissão (ou a pergunta) não aparece no escritório</b></summary>
 
-Rode `npm run mod:status`: ele diz, por conta, se o plugin `habblaud-permissoes` está instalado e ligado (e se
-sobrou o hook antigo junto, o que faria dois responderem) e se o Habblaud está respondendo pedidos. No jeito antigo,
+Rode `npm run mod:status`: ele diz, por conta, se o plugin `fx-intelligence-permissoes` está instalado e ligado (e se
+sobrou o hook antigo junto, o que faria dois responderem) e se o FX Intelligence está respondendo pedidos. No jeito antigo,
 `npm run hooks:status` diz se o hook está instalado e apontando para esta pasta. O pedido só é desviado com alguma
-página do Habblaud aberta por `http://localhost` (ou `127.0.0.1`) e com o terminal ligado (mesma trava). Sessões
-abertas antes da instalação carregam o plugin com `/reload-plugins` (ou ao reabrir). No jeito antigo, se o Habblaud
+página do FX Intelligence aberta por `http://localhost` (ou `127.0.0.1`) e com o terminal ligado (mesma trava). Sessões
+abertas antes da instalação carregam o plugin com `/reload-plugins` (ou ao reabrir). No jeito antigo, se o FX Intelligence
 usa outra porta, reinstale com `npm run hooks:install -- --port <porta>`. Para as perguntas do agente, o plugin
 precisa ser o da 0.6.0 ou mais novo: rode `npm run mod:install` depois de atualizar.
 
@@ -1359,8 +1368,8 @@ precisa ser o da 0.6.0 ou mais novo: rode `npm run mod:install` depois de atuali
 <details>
 <summary><b>O Codex não aparece no escritório (ou aparece com atraso)</b></summary>
 
-O log de inicialização (`npm run docker:logs`) diz quantas contas do Codex o Habblaud achou; se for nenhuma, aponte a
-pasta com `HABBLAUD_CODEX_DIRS` (e rode `npm run docker:up` de novo: no Docker, só as pastas que existiam no
+O log de inicialização (`npm run docker:logs`) diz quantas contas do Codex o FX Intelligence achou; se for nenhuma, aponte a
+pasta com `FX_CODEX_DIRS` (e rode `npm run docker:up` de novo: no Docker, só as pastas que existiam no
 `docker:up` são montadas). Sem os hooks, o Codex aparece pelos arquivos dele, que só são gravados depois de cada passo:
 rode `npm run codex:install`, **aprove os hooks em `/hooks` no Codex** e confira com `npm run codex:status`. O Codex roda
 os hooks pelo shell de login, que pode ter um Node antigo; o `codex:install` escolhe um Node 22+ e diz qual (ou use
@@ -1373,31 +1382,31 @@ Codex não diz em que pasta ela está (só cria a trava da sessão), e sem a pas
 <summary><b>O pedido de aprovação do Codex não aparece no escritório</b></summary>
 
 No `codex` do terminal ligado ao daemon, o log de inicialização tem a linha "Aprovação do codex no terminal pelo
-escritório": ela diz se o canal paralelo está ligado e, se não estiver, por quê (Docker, `HABBLAUD_CODEX_APPSERVER=0`,
+escritório": ela diz se o canal paralelo está ligado e, se não estiver, por quê (Docker, `FX_CODEX_APPSERVER=0`,
 terminal desligado). Sem o binário do Codex, o log avisa; no Windows, ele precisa ser o `codex.exe` (os atalhos
-`codex.cmd`/`codex.ps1` do npm não servem): aponte `HABBLAUD_CODEX_BIN` para o executável nativo. "O app-server não
+`codex.cmd`/`codex.ps1` do npm não servem): aponte `FX_CODEX_BIN` para o executável nativo. "O app-server não
 ficou pronto" no log quer dizer que a ligação ao daemon não ficou pronta em 15 segundos ou foi recusada; "a conexão
 com o app-server caiu (o daemon não responde)", que o daemon passou mais de 10 segundos sem responder. Nos dois casos
-os pedidos vão pelo hook e o Habblaud tenta de novo; um `thread/resume` que falha também deixa uma linha, uma por
+os pedidos vão pelo hook e o FX Intelligence tenta de novo; um `thread/resume` que falha também deixa uma linha, uma por
 conversa. Um pedido em que o Codex não oferece nenhuma resposta que o escritório saiba dar (aprovar, aprovar na
 sessão, recusar; por exemplo, só `cancel`) fica só no terminal, e o log diz isso. Nos demais clientes do Codex, o
 pedido passa pelo hook: confira com `npm run codex:status`, aprove os hooks em `/hooks` (no Windows, de novo depois de
-um `codex:install` que trocou o comando) e deixe uma página do Habblaud aberta por `http://localhost`; passado o prazo
-do hook, o cartão desliga os botões. Depois de atualizar o Habblaud, reinicie-o: o hook novo só decide com a prova da
-chave `~/.habblaud/codex-hook.key`, que um servidor antigo não manda. No Docker, rode `npm run docker:up` de novo (ele
-cria a chave e a monta no container); com `HABBLAUD_HOOK_DEBUG=1`, o hook conta no stderr o que fez.
+um `codex:install` que trocou o comando) e deixe uma página do FX Intelligence aberta por `http://localhost`; passado o prazo
+do hook, o cartão desliga os botões. Depois de atualizar o FX Intelligence, reinicie-o: o hook novo só decide com a prova da
+chave `~/.fx-intelligence/codex-hook.key`, que um servidor antigo não manda. No Docker, rode `npm run docker:up` de novo (ele
+cria a chave e a monta no container); com `FX_HOOK_DEBUG=1`, o hook conta no stderr o que fez.
 
 </details>
 
 <details>
 <summary><b>A caixa de mensagem não aparece (ou fica na fila)</b></summary>
 
-A caixa só aparece para agentes principais cuja sessão tem o plugin `habblaud-mensagens` conectado: rode
-`npm run mod:status` (diz, por conta, se o plugin está instalado e se o Habblaud está com as mensagens ligadas) e, nas
+A caixa só aparece para agentes principais cuja sessão tem o plugin `fx-intelligence-mensagens` conectado: rode
+`npm run mod:status` (diz, por conta, se o plugin está instalado e se o FX Intelligence está com as mensagens ligadas) e, nas
 sessões abertas antes da instalação, `/reload-plugins`. Sem o plugin, os detalhes do agente mostram a dica de
-instalação. As mensagens seguem a trava do terminal e `HABBLAUD_MENSAGENS=0` as desliga; o log de inicialização
+instalação. As mensagens seguem a trava do terminal e `FX_MENSAGENS=0` as desliga; o log de inicialização
 (`npm run docker:logs`) diz se estão ligadas e, se não estiverem, por quê. Uma mensagem que fica **na fila** e falha
-com "a sessão não buscou a mensagem" quer dizer que a sessão parou de perguntar ao Habblaud (fechou, ou o plugin foi
+com "a sessão não buscou a mensagem" quer dizer que a sessão parou de perguntar ao FX Intelligence (fechou, ou o plugin foi
 desligado).
 
 </details>
@@ -1406,7 +1415,7 @@ desligado).
 <summary><b>No Docker, uma sessão fechada continua no escritório</b></summary>
 
 Acontece se o Claude Code foi encerrado à força sem apagar o próprio registro em `sessions/` (no Docker não dá para
-conferir se o processo ainda existe). Rodando com Node (`npm start`), o Habblaud confere os processos e isso não
+conferir se o processo ainda existe). Rodando com Node (`npm start`), o FX Intelligence confere os processos e isso não
 acontece.
 
 </details>
@@ -1422,27 +1431,27 @@ O Docker Desktop só compartilha algumas pastas do Mac com os containers (por pa
 <details>
 <summary><b>Quero começar do zero</b></summary>
 
-`npm run docker:down`, depois `docker volume rm habblaud_habblaud-data` (apaga os nomes guardados) e
+`npm run docker:down`, depois `docker volume rm fx-intelligence_fx-intelligence-data` (apaga os nomes guardados) e
 `npm run docker:up`.
 
 </details>
 
 ## Aviso
 
-O Habblaud é um projeto independente, **não afiliado, patrocinado nem endossado pela Anthropic**. "Claude" e
+O FX Intelligence é um projeto independente, **não afiliado, patrocinado nem endossado pela Anthropic**. "Claude" e
 "Claude Code" são marcas da Anthropic, usadas aqui só para descrever com o que o projeto funciona.
 
-Para mostrar os agentes, o Habblaud lê apenas arquivos locais que o próprio Claude Code grava na sua máquina
+Para mostrar os agentes, o FX Intelligence lê apenas arquivos locais que o próprio Claude Code grava na sua máquina
 (registros das sessões abertas, transcripts e configurações das contas). Esse formato não é documentado e pode mudar entre versões do Claude Code:
-depois de uma atualização, o Habblaud pode deixar de funcionar, total ou parcialmente, até ser ajustado.
+depois de uma atualização, o FX Intelligence pode deixar de funcionar, total ou parcialmente, até ser ajustado.
 
-O Habblaud também não tem vínculo com a OpenAI; "Codex" é marca da OpenAI. Do Codex, ele lê os arquivos que o próprio
+O FX Intelligence também não tem vínculo com a OpenAI; "Codex" é marca da OpenAI. Do Codex, ele lê os arquivos que o próprio
 Codex grava e conversa com o servidor em segundo plano dele (o app-server), dois formatos sem documentação oficial
 estável: o mesmo aviso vale para as atualizações do Codex.
 
 ## Licença
 
-[MIT](LICENSE). As imagens em `client/public/assets` (logotipo, ilustrações, quadros e pôsteres) foram geradas com
+[MIT](../../LICENSE). As imagens em `client/public/assets` (logotipo, ilustrações, quadros e pôsteres) foram geradas com
 IA para este projeto e convertidas em pixel art pelos scripts de `scripts/assets/`.
 
 ## Vida social
@@ -1454,7 +1463,7 @@ para uma roda (sozinho, continua na pipoca) e leva a ampulheta junto; quando o c
 um pedido novo para alguém —, ele avisa a turma ("Opa, me chamaram! 🏃") e corre de volta para a mesa.
 
 <p align="center">
-  <img src="docs/screenshots/social-lounge.gif" width="816" alt="Lounge do Habblaud com três rodas ao mesmo tempo: três colegas no sofá vendo futebol na TV (a tela pisca GOL), uma partida de pingue-pongue com torcida e um duelo nos fliperamas com provocações nos balões" />
+  <img src="../screenshots/social-lounge.gif" width="816" alt="Lounge do FX Intelligence com três rodas ao mesmo tempo: três colegas no sofá vendo futebol na TV (a tela pisca GOL), uma partida de pingue-pongue com torcida e um duelo nos fliperamas com provocações nos balões" />
 </p>
 
 ### As rodas
@@ -1472,16 +1481,16 @@ um pedido novo para alguém —, ele avisa a turma ("Opa, me chamaram! 🏃") e 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/social-rps.png" alt="Jokenpô na recepção: Lia comemora com uma moeda sobre a cabeça e o balão 'Ganhei!', moedinhas voam de Bruna (chateada, com o ícone de pedra) para ela, '+20' e '−20' flutuando, e Iara assiste atrás" /></td>
-    <td width="50%"><img src="docs/screenshots/social-kitchen.png" alt="Papo na copa: quatro colegas sentados à mesa comprida com café, com os balões 'Vai dar certo!' e 'Hahaha'" /></td>
+    <td width="50%"><img src="../screenshots/social-rps.png" alt="Jokenpô na recepção: Lia comemora com uma moeda sobre a cabeça e o balão 'Ganhei!', moedinhas voam de Bruna (chateada, com o ícone de pedra) para ela, '+20' e '−20' flutuando, e Iara assiste atrás" /></td>
+    <td width="50%"><img src="../screenshots/social-kitchen.png" alt="Papo na copa: quatro colegas sentados à mesa comprida com café, com os balões 'Vai dar certo!' e 'Hahaha'" /></td>
   </tr>
   <tr>
     <td><b>Jokenpô valendo moedinhas.</b> A aposta sai da personalidade (quem é de apostas aposta alto, quem é pão-duro aposta pouco) e nunca passa do saldo de quem tem menos.</td>
     <td><b>Papo na copa.</b> Quem fala mais é quem é mais sociável; as reações dependem do assunto (gargalhada na piada, 👀 na fofoca).</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/social-mirror.png" alt="Duas colegas diante das pias do banheiro se arrumando, com os rostos refletidos nos espelhos e o balão 'Tá arrasando!'" /></td>
-    <td><img src="docs/screenshots/social-drawer.png" alt="Seção Vida social nos detalhes do agente: 'Vendo novela na TV com Bruna e Iara', 115 moedinhas, 1 vitória e 0 derrotas, os traços Vaidade e Economia, o bordão, amizades, rivalidades com o placar e o extrato" /></td>
+    <td><img src="../screenshots/social-mirror.png" alt="Duas colegas diante das pias do banheiro se arrumando, com os rostos refletidos nos espelhos e o balão 'Tá arrasando!'" /></td>
+    <td><img src="../screenshots/social-drawer.png" alt="Seção Vida social nos detalhes do agente: 'Vendo novela na TV com Bruna e Iara', 115 moedinhas, 1 vitória e 0 derrotas, os traços Vaidade e Economia, o bordão, amizades, rivalidades com o placar e o extrato" /></td>
   </tr>
   <tr>
     <td><b>No espelho.</b> Quem é de vaidade passa no banheiro sempre que pode — e aparece refletido.</td>
@@ -1516,7 +1525,7 @@ Cada ganho aparece como "+🪙10" sobre a cabeça; as partidas e apostas entram 
 e o extrato ficam salvos no navegador (cada navegador tem a sua economia: as apostas são sorteadas ali) e são
 esquecidos três dias depois de o agente sair.
 
-> Tudo isso é encenação do Habblaud: nada muda nos agentes do Claude Code, que continuam trabalhando normalmente.
+> Tudo isso é encenação do FX Intelligence: nada muda nos agentes do Claude Code, que continuam trabalhando normalmente.
 
 ---
 
