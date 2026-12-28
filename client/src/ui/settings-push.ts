@@ -47,7 +47,7 @@ export class PushSettingsGroup {
       'div',
       { class: 'ui-set-group', hidden: true },
       h('h3', { text: tr('Notificações no aparelho') }),
-      h('div', { class: 'ui-set' }, h('div', { class: 'ui-set__text' }, h('span', { class: 'ui-set__label', text: tr('Avisos com o Habblaud fechado') }), this.statusText), this.enableBtn),
+      h('div', { class: 'ui-set' }, h('div', { class: 'ui-set__text' }, h('span', { class: 'ui-set__label', text: tr('Avisos com o FX Intelligence fechado') }), this.statusText), this.enableBtn),
       h('div', { class: 'ui-set' }, h('div', { class: 'ui-set__text' }, this.diagText)),
       this.typeList,
       h('div', { class: 'ui-set' }, h('div', { class: 'ui-set__text' }, h('span', { class: 'ui-set__hint', text: tr('Manda uma notificação agora, só para este aparelho.') })), this.testBtn),
@@ -60,7 +60,7 @@ export class PushSettingsGroup {
    */
   async load(): Promise<void> {
     const status = await this.push.load();
-    // 404 é o recurso desligado no servidor (HABBLAUD_PUSH=0): a seção não existe, como antes. Qualquer OUTRA falha
+    // 404 é o recurso desligado no servidor (FX_PUSH=0): a seção não existe, como antes. Qualquer OUTRA falha
     // (sem resposta, sessão expirada, erro do servidor) mostra a seção com o diagnóstico — eram exactamente esses os
     // casos para que a linha de diagnóstico foi escrita, e eram os que ficavam escondidos.
     this.available = !!status?.publicKey || this.push.lastStatusCode !== 404;
@@ -87,7 +87,7 @@ export class PushSettingsGroup {
           ? tr('Sem permissão: libere as notificações nos ajustes do aparelho.')
           : blocker
             ? tr('Não dá neste aparelho: {0}', [blocker])
-            : tr('Desligado. No iPhone, só funciona com o Habblaud adicionado à tela de início.'),
+            : tr('Desligado. No iPhone, só funciona com o FX Intelligence adicionado à tela de início.'),
     );
     // O diagnóstico só aparece quando há algo a diagnosticar: com tudo ligado, a seção fica limpa.
     setHidden(this.diagText, on || !this.diag);

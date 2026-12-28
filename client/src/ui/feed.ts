@@ -5,6 +5,7 @@ import { createAvatar, createAvatarPlaceholder, updateAvatar } from './avatar';
 import type { UiComponent, UiContext } from './context';
 import { h, KeyedList, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatClock } from './format';
+import { pcDisplayName, projectDisplayName, taskAgentName } from './fx-projects';
 import { ICONS } from './icons';
 import { shellDoneKind } from './model';
 import { officeIsEmpty } from './overlays';
@@ -14,6 +15,19 @@ import { tr } from '../../../shared/i18n';
 const VISIBLE = 50;
 
 type AgentMeta = Pick<AgentInfo, 'seed' | 'look' | 'kind' | 'account' | 'parts'>;
+
+interface FxFeedWorker { id: string; name: string; status: string }
+interface FxFeedEvent { at: number; kind?: string; text: string }
+interface FxFeedTask { id: string; title: string; project: string; state: string; agentName?: string; events: FxFeedEvent[] }
+
+function decodeFxAnswer(raw: string): string {
+  try {
+    const bin = atob(raw);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  } catch { return raw; }
+}
 
 export class FeedPanel implements UiComponent {
   readonly el: HTMLElement;
@@ -31,6 +45,9 @@ export class FeedPanel implements UiComponent {
   private filterNote: HTMLElement;
   /** Aparência/conta dos agentes com eventos guardados (o feed sobrevive à saída do agente). */
   private meta = new Map<string, AgentMeta>();
+  /** Eventos remotos já vistos (FX Workers), para não repetir no feed. */
+  private fxSeen = new Set<string>();
+  private fxBusy = false;
 
   constructor(private ctx: UiContext) {
     this.list = h('ol', { class: 'ui-feed__list', role: 'log', attrs: { 'aria-label': tr('Eventos recentes'), 'aria-live': 'off' } });
@@ -95,6 +112,92 @@ export class FeedPanel implements UiComponent {
       }]);
       ctx.invalidate();
     });
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      void this.refreshFx();
+      window.setInterval(() => { if (!document.hidden) void this.refreshFx(); }, 10_000);
+    }
+  }
+
+  /** Mantém todos os agentes representados: no máximo 8 eventos por agente no feed. */
+  private balanceFeed(): void {
+    if (!this.items.some((item) => item.fxWorkerId)) return;
+    if (this.items.length <= 12) return;
+    const byAgent = new Map<string, FeedItem[]>();
+    for (const item of this.items) {
+      const list = byAgent.get(item.agentId) ?? [];
+      list.push(item);
+      byAgent.set(item.agentId, list);
+    }
+    const kept: FeedItem[] = [];
+    for (const list of byAgent.values()) kept.push(...list.slice(-8));
+    kept.sort((a, b) => a.activity.at - b.activity.at);
+    this.items = kept.slice(-VISIBLE);
+  }
+
+  /** Puxa os eventos recentes das tarefas remotas e mistura no feed local. */
+  private async refreshFx(): Promise<void> {
+    if (this.fxBusy) return;
+    this.fxBusy = true;
+    try {
+      const res = await fetch('/api/fx-workers', { cache: 'no-store' });
+      if (!res.ok) return;
+      const state = (await res.json()) as { workers?: FxFeedWorker[] };
+      const workers = (state.workers ?? []).filter((worker) => worker.status === 'online');
+      const fresh: FeedItem[] = [];
+      for (const worker of workers) {
+        try {
+          const tasksRes = await fetch(`/api/fx-workers/${encodeURIComponent(worker.id)}/tasks`, { cache: 'no-store' });
+          if (!tasksRes.ok) continue;
+          const body = (await tasksRes.json()) as { tasks?: FxFeedTask[] };
+          for (const task of body.tasks ?? []) {
+            for (const event of (task.events ?? []).slice(-12)) {
+              const id = `fx:${worker.id}:${task.id}:${event.at}:${event.kind ?? ''}`;
+              if (this.fxSeen.has(id)) continue;
+              this.fxSeen.add(id);
+              fresh.push(this.fxFeedItem(worker, task, event, id));
+            }
+          }
+        } catch { /* um Worker fora não impede os outros */ }
+      }
+      if (fresh.length) {
+        fresh.sort((a, b) => a.activity.at - b.activity.at);
+        this.appendPending(fresh.slice(-60));
+        this.ctx.invalidate();
+      }
+    } catch {
+      // Sem gateway (ou teste): o feed local continua funcionando.
+    } finally {
+      this.fxBusy = false;
+    }
+  }
+
+  private fxFeedItem(worker: FxFeedWorker, task: FxFeedTask, event: FxFeedEvent, id: string): FeedItem {
+    const text = event.kind === 'answer'
+      ? tr('Respondeu: {0}', [decodeFxAnswer(event.text).replace(/\s+/g, ' ').slice(0, 120)])
+      : event.kind === 'user'
+        ? `${tr('Você')}: ${event.text.slice(0, 120)}`
+        : event.text.slice(0, 160);
+    const icon = event.kind === 'answer' ? '💬'
+      : /^Ferramenta:/i.test(event.text) ? '🛠'
+        : /consumo/i.test(event.text) ? '💰'
+          : /escrevendo a resposta/i.test(event.text) ? '✍️'
+            : /sess[aã]o opencode criada/i.test(event.text) ? '🚀'
+              : /modo alterado/i.test(event.text) ? '🔄'
+                : /modelo alterado/i.test(event.text) ? '🤖'
+                  : /falha|erro|failed/i.test(event.text) ? '❌'
+                    : /conclu|finaliz/i.test(event.text) ? '✅'
+                      : event.kind === 'state' ? '⏳'
+                        : event.kind === 'user' ? '🗣' : '•';
+    return {
+      id,
+      agentId: `fx:${worker.id}:${task.id}`,
+      roomId: `fx:${worker.id}`,
+      agentName: taskAgentName(task, worker.id),
+      roomName: `${pcDisplayName(worker.id, worker.name)} · ${projectDisplayName(worker.id, task.project)}`,
+      activity: { id, kind: 'other', icon, text, at: event.at, ...(event.kind === 'failed' ? { error: true } : {}) },
+      fxWorkerId: worker.id,
+      fxTaskId: task.id,
+    };
   }
 
   render(): void {
@@ -107,6 +210,7 @@ export class FeedPanel implements UiComponent {
     const open = this.ctx.isPanelOpen('feed');
     const paused = this.hovering || this.scrolledUp;
     if (this.pending.length && (!paused || !open)) this.flush();
+    this.balanceFeed();
     this.pruneMeta();
 
     // Filtro por conta da barra lateral: também vale para o feed.
@@ -212,7 +316,8 @@ export class FeedPanel implements UiComponent {
       h('span', { class: 'ui-feed__text' }),
     );
     btn.addEventListener('click', () => {
-      if (this.ctx.agent(f.agentId)) this.ctx.select({ type: 'agent', id: f.agentId }, { focus: true });
+      if (f.fxWorkerId && f.fxTaskId) window.dispatchEvent(new CustomEvent('hub:open-task', { detail: { workerId: f.fxWorkerId, taskId: f.fxTaskId } }));
+      else if (this.ctx.agent(f.agentId)) this.ctx.select({ type: 'agent', id: f.agentId }, { focus: true });
       else if (this.ctx.store.room(f.roomId)) this.ctx.select({ type: 'room', id: f.roomId }, { focus: true });
     });
     return h('li', { class: 'ui-feed__item' }, btn);
@@ -238,7 +343,7 @@ export class FeedPanel implements UiComponent {
     const done = shellDoneKind(f.activity);
     li.classList.toggle('is-shell-ok', done === 'ok');
     li.classList.toggle('is-shell-fail', done === 'fail');
-    const present = !!this.ctx.agent(f.agentId);
+    const present = !!this.ctx.agent(f.agentId) || (!!f.fxWorkerId && !!f.fxTaskId);
     li.classList.toggle('is-gone', !present);
     setTitle(btn, `${formatClock(f.activity.at)} · ${tr('{0} em {1}', [f.agentName, f.roomName])}\n${f.activity.text}${f.activity.detail ? `\n${f.activity.detail}` : ''}`);
   }

@@ -17,7 +17,7 @@ import type { TerminalControl } from './terminal';
 
 export const DELIVERIES_URL = '/api/deliveries';
 const POLL_MS = 30_000;
-const SEEN_KEY = 'habblaud.deliveries.seen';
+const SEEN_KEY = 'fx-intelligence.deliveries.seen';
 const TOAST_MS = 9_000;
 
 // ---------------------------------------------------------------- modelo (puro)
@@ -109,6 +109,7 @@ export class Deliveries implements UiComponent {
   readonly el: HTMLElement;
   private readonly badge: HTMLElement;
   private readonly panel: HTMLElement;
+  get controlElement(): HTMLElement { return this.panel; }
   private readonly listEl: HTMLElement;
   private readonly empty: HTMLElement;
   private readonly modal: HTMLDialogElement;

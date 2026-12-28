@@ -1,4 +1,4 @@
-// A janela do Habblaud World: um <dialog> modal (top layer, fundo escurecido, foco preso, Esc fecha) com o botão
+// A janela do FX World: um <dialog> modal (top layer, fundo escurecido, foco preso, Esc fecha) com o botão
 // próprio na barra do topo (ícone de cidade, só com o servidor do mundo configurado) e aberto também pelo chip
 // "no mundo" / "pausado" ao lado da versão, pelos popups de lançamento ("Criar conta", "Criar personagem") e pelo
 // aviso "Enquanto você estava fora". O conteúdo é o WorldSettingsGroup (settings-world.ts, num pedaço separado do
@@ -51,7 +51,7 @@ export class WorldDialog implements UiComponent, WorldThemeLink {
     setHidden(this.themeSlot, true);
     const badge = h('span', { class: 'ui-world-dialog__badge', attrs: { 'aria-hidden': 'true' } });
     badge.innerHTML = WORLD_BUILDING_ICON;
-    this.title = h('h2', { class: 'ui-world-dialog__title', text: tr('Habblaud World'), tabIndex: -1, attrs: { id: TITLE_ID } });
+    this.title = h('h2', { class: 'ui-world-dialog__title', text: tr('FX World'), tabIndex: -1, attrs: { id: TITLE_ID } });
     const close = iconButton(ICONS.close, tr('Fechar (Esc)'), () => this.close(), 'ui-icon-btn--sm');
     this.body = h('div', { class: 'ui-world-dialog__body' });
     this.heading = h('div', { class: 'ui-world-dialog__heading' }, this.title);
@@ -98,7 +98,7 @@ export class WorldDialog implements UiComponent, WorldThemeLink {
           g.show(screen);
           this.ctx.invalidate();
         })
-        .catch(() => this.ctx.announce(tr('Não foi possível abrir o Habblaud World.')));
+        .catch(() => this.ctx.announce(tr('Não foi possível abrir o FX World.')));
     if (this.el.open) return;
     this.opener = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (typeof this.el.showModal === 'function') this.el.showModal();

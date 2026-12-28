@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountInfo } from '../../../shared/types';
-import { cardState, codexUsageNote, showsUsageAge, sourceLabel, usageCardAccounts, usageMessage, usageMeters, usageSubtitle, windowLabel } from './usage';
+import { cardState, codexUsageNote, showsUsageAge, sourceLabel, usageCardAccounts, usageMessage, usageMeters, usageSubtitle, usageTopbarAccounts, windowLabel } from './usage';
 
 const MIN = 60_000;
 type Acc = Pick<AccountInfo, 'usage' | 'usageStatus' | 'provider' | 'email' | 'plan' | 'configDir'>;
@@ -9,7 +9,7 @@ const win = { utilization: 42, resetsAt: 10 * 60 * MIN };
 
 describe('sourceLabel', () => {
   it('diz quem gravou o uso ao vivo', () => {
-    expect(sourceLabel({ source: 'statusline', via: 'mod', fetchedAt: 0 })).toBe('ao vivo (mod do Habblaud)');
+    expect(sourceLabel({ source: 'statusline', via: 'mod', fetchedAt: 0 })).toBe('ao vivo (mod do FX Intelligence)');
     expect(sourceLabel({ source: 'statusline', via: 'tap', fetchedAt: 0 })).toBe('ao vivo (statusline do Claude Code)');
     expect(sourceLabel({ source: 'statusline', fetchedAt: 0 })).toBe('ao vivo (statusline do Claude Code)');
     expect(sourceLabel({ source: 'cache', fetchedAt: 0 })).toBe('cache do /usage do Claude Code');
@@ -59,6 +59,14 @@ describe('painel de uso', () => {
       { id: '.codex', provider: 'codex' as const },
     ];
     expect(usageCardAccounts(accounts).map((a) => a.id)).toEqual(['.claude', '.codex']);
+  });
+  it('na barra superior Claude fica entre Codex e DeepSeek: Codex primeiro, depois Claude', () => {
+    const accounts = [
+      { id: '.claude', provider: 'claude' as const },
+      { id: 'opencode', provider: 'opencode' as const },
+      { id: '.codex', provider: 'codex' as const },
+    ];
+    expect(usageTopbarAccounts(accounts).map((a) => a.id)).toEqual(['.codex', '.claude']);
   });
 });
 

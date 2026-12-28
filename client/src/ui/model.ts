@@ -378,7 +378,10 @@ export function groupRooms(snap: Pick<OfficeSnapshot, 'rooms' | 'agents' | 'acco
   for (const room of [...snap.rooms].sort((a, b) => a.slot - b.slot)) {
     // Dispensado não entra nem na lista nem nas contagens da sala: para esta página ele não está aqui.
     const agents = (byRoom.get(room.id) ?? []).filter((a) => !dismissed.has(a.id)).sort(byArrival);
-    const visible = (a: AgentInfo) => !hidden.has(a.account) && matchesQuery(a, room, accounts.get(a.account), query);
+  const visible = (a: AgentInfo) => {
+    const provider = a.provider ?? 'claude';
+    return !hidden.has(a.account) && !hidden.has(`__provider:${provider}`) && matchesQuery(a, room, accounts.get(a.account), query);
+  };
     const ids = new Set(agents.map((a) => a.id));
     const subsOf = new Map<string, AgentInfo[]>();
     const top: AgentInfo[] = [];

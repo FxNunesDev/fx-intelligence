@@ -62,14 +62,23 @@ export function accountChipLabel(account: Pick<AccountInfo, 'name' | 'email' | '
 }
 
 /**
- * Texto do escritório vazio. Os atalhos ("atalhos c ou d") são só das contas do Claude Code, que vêm de aliases do
- * shell (a letra de uma conta do Codex não é um atalho); o Codex só entra quando há uma conta dele. A conta do OpenCode
- * não tem atalho e fica de fora.
+ * Texto do escritório vazio, com as ferramentas realmente detectadas. Os atalhos ("atalhos c ou d") são só das
+ * contas do Claude Code, que vêm de aliases do shell; Codex e OpenCode entram pelo nome, sem atalho.
  */
 export function emptyOfficeHint(accounts: readonly Pick<AccountInfo, 'short' | 'provider'>[]): string {
-  const keys = shortcutHint(accounts.filter((a) => !isCodex(a) && a.provider !== 'opencode'));
-  if (!accounts.some(isCodex)) return tr('Abra o Claude Code em qualquer projeto{0} e veja seu agente chegar.', [keys ? ` (${keys})` : '']);
-  return tr('Abra o Claude Code{0} ou o Codex em qualquer projeto e veja seu agente chegar.', [keys ? ` (${keys})` : '']);
+  const claude = accounts.filter((a) => !isCodex(a) && a.provider !== 'opencode');
+  const keys = shortcutHint(claude);
+  const hasClaude = claude.length > 0;
+  const hasCodex = accounts.some(isCodex);
+  const hasOpencode = accounts.some((a) => a.provider === 'opencode');
+  if (hasClaude) {
+    const others = [hasCodex ? 'Codex' : '', hasOpencode ? 'OpenCode' : ''].filter(Boolean);
+    if (!others.length) return tr('Abra o Claude Code em qualquer projeto{0} e veja seu agente chegar.', [keys ? ` (${keys})` : '']);
+    return tr('Abra o Claude Code{0} ou o {1} em qualquer projeto e veja seu agente chegar.', [keys ? ` (${keys})` : '', others.join(' ou o ')]);
+  }
+  const names = [hasCodex ? 'Codex' : '', hasOpencode ? 'OpenCode' : ''].filter(Boolean);
+  if (!names.length) return tr('Abra o Codex ou o OpenCode em qualquer projeto e veja seu agente chegar.');
+  return tr('Abra o {0} em qualquer projeto e veja seu agente chegar.', [names.join(' ou o ')]);
 }
 
 /**
@@ -82,7 +91,7 @@ export function hasCodexPermission(snap: Pick<OfficeSnapshot, 'agents'> | null):
 
 /** Como ver o Codex ao vivo e aprovar pelo escritório (gaveta de um agente do Codex e ajuda). */
 export const CODEX_LIVE_HINT = tr(
-  'Para ver o Codex ao vivo: `npm run codex:install` e aprove os hooks em `/hooks` no Codex. Eles também trazem para cá as aprovações do app, do VS Code e da CLI fora do daemon; o `codex` do terminal ligado ao daemon aprova por aqui sem eles, com o Habblaud no modo Node e o terminal do Habblaud ligado (no Docker, vale o hook).',
+  'Para ver o Codex ao vivo: `npm run codex:install` e aprove os hooks em `/hooks` no Codex. Eles também trazem para cá as aprovações do app, do VS Code e da CLI fora do daemon; o `codex` do terminal ligado ao daemon aprova por aqui sem eles, com o FX Intelligence no modo Node e o terminal do FX Intelligence ligado (no Docker, vale o hook).',
 );
 
 /** Políticas de aprovação do Codex (`approval_policy`), quando o servidor as manda no lugar do modo de permissão. */

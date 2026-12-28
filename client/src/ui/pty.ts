@@ -12,7 +12,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { maximizeButton, Movable } from './movable';
-import { closePty, createPty, stopAgent, takeoverAgent } from './ptyapi';
+import { closePty, createPty, createShell, stopAgent, takeoverAgent } from './ptyapi';
 import type { PaneLink, PtyPane } from './ptypane';
 import { TermActions } from './termactions';
 import { TermTabs } from './termtabs';
@@ -35,6 +35,8 @@ export interface PtyControl {
   close(): void;
   takeover(agentId: string): Promise<void>;
   newSession(cwd: string, account?: string): Promise<void>;
+  /** Shell do sistema na pasta (não depende do Claude Code). */
+  newShell(cwd: string): Promise<void>;
   stop(agentId: string): Promise<void>;
 }
 
@@ -65,6 +67,11 @@ export class PtyPanel implements UiComponent, PtyControl {
   /** Quem abriu a janela: recebe o foco de volta ao fechar. */
   private opener: HTMLElement | null = null;
   private closeBtn: HTMLElement;
+  private tools: HTMLElement;
+  private status: HTMLElement;
+  private searchBar: HTMLElement;
+  private searchInput: HTMLInputElement;
+  private searchCount: HTMLElement;
 
   constructor(private ctx: UiContext) {
     const icon = h('span', { class: 'ui-term__icon', attrs: { 'aria-hidden': 'true' } });
@@ -77,6 +84,52 @@ export class PtyPanel implements UiComponent, PtyControl {
       if (this.info) await closePty(this.info.id);
     });
     this.tabs = new TermTabs(ctx);
+    const tool = (text: string, title: string, onClick: () => void): HTMLButtonElement =>
+      h('button', { class: 'ui-pty__tool', type: 'button', text, title, on: { click: onClick } }) as HTMLButtonElement;
+    this.tools = h('div', { class: 'ui-pty__tools' },
+      tool('Codex', tr('Rodar o Codex nesta pasta'), () => this.run('codex')),
+      tool('OpenCode', tr('Rodar o OpenCode nesta pasta'), () => this.run('opencode')),
+      h('span', { class: 'ui-pty__sep' }),
+      tool(tr('Buscar'), tr('Buscar na tela (Ctrl+F)'), () => this.openSearch()),
+      tool(tr('Copiar caminho'), tr('Copiar a pasta do terminal'), () => this.copyCwd()),
+      tool(tr('Copiar tudo'), tr('Copiar toda a tela do terminal'), () => this.copyAll()),
+      tool(tr('Limpar'), tr('Limpar a tela'), () => this.pane?.clear()),
+      tool('-', tr('Diminuir a fonte'), () => this.zoom(-1)),
+      tool('+', tr('Aumentar a fonte'), () => this.zoom(1)),
+    );
+    this.searchInput = h('input', {
+      class: 'ui-pty__search-input',
+      type: 'search',
+      attrs: { 'aria-label': tr('Buscar no terminal'), placeholder: tr('Buscar na tela'), spellcheck: 'false' },
+    }) as HTMLInputElement;
+    this.searchCount = h('span', { class: 'ui-pty__search-count', role: 'status' });
+    const searchBtn = (text: string, title: string, onClick: () => void): HTMLButtonElement =>
+      h('button', { class: 'ui-pty__tool', type: 'button', text, title, on: { click: onClick } }) as HTMLButtonElement;
+    this.searchBar = h(
+      'div',
+      { class: 'ui-pty__search', hidden: true },
+      this.searchInput,
+      this.searchCount,
+      searchBtn('↑', tr('Ocorrência anterior (Shift+Enter)'), () => this.runSearch(false)),
+      searchBtn('↓', tr('Próxima ocorrência (Enter)'), () => this.runSearch(true)),
+      searchBtn('✕', tr('Fechar a busca (Esc)'), () => this.closeSearch()),
+    );
+    // Enter/Shift+Enter andam entre as ocorrências; Esc fecha só a busca (não a janela).
+    this.searchInput.addEventListener('input', () => {
+      this.pane?.clearSearch();
+      this.runSearch(true);
+    });
+    this.searchInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.runSearch(!e.shiftKey);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeSearch();
+      }
+    });
+    this.status = h('span', { class: 'ui-pty__statusline' });
     const close = (this.closeBtn = iconButton(ICONS.close, tr('Fechar a janela (a sessão continua rodando)'), () => this.close(), 'ui-icon-btn--sm ui-term__close'));
     const bar = h(
       'div',
@@ -99,12 +152,14 @@ export class PtyPanel implements UiComponent, PtyControl {
       this.awayTitle,
       h('p', { class: 'ui-muted', text: tr('Use "Assumir daqui" (no topo) para encerrar lá e continuar a mesma conversa nesta janela, podendo digitar.') }),
     );
-    this.el = h('section', { class: 'ui-term ui-pty', role: 'dialog', hidden: true, attrs: { 'aria-label': tr('Terminal') } }, bar, this.tabs.el, this.screen, this.away);
+    this.el = h('section', { class: 'ui-term ui-pty', role: 'dialog', hidden: true, attrs: { 'aria-label': tr('Terminal') } }, bar, this.tabs.el, this.tools, this.searchBar, this.screen, this.status, this.away);
     // Teclas digitadas no terminal são do Claude Code, não dos atalhos do escritório.
     this.el.addEventListener('keydown', (e) => {
       e.stopPropagation();
       // Fora do terminal (na barra, nas abas): Esc fecha a janela; F6 volta ao terminal.
       if (e.ctrlKey || e.metaKey || e.altKey || this.pane?.el.contains(e.target as Node)) return;
+      // Esc dentro da busca fecha só a busca (tratado no próprio campo).
+      if (this.searchBar.contains(e.target as Node)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close();
@@ -113,7 +168,7 @@ export class PtyPanel implements UiComponent, PtyControl {
         this.pane?.focus();
       }
     });
-    this.movable = new Movable(this.el, bar, { key: 'habblaud.move.term', enabled: () => !ctx.isNarrow(), onMove: () => this.pane?.refit(true) });
+    this.movable = new Movable(this.el, bar, { key: 'fx-intelligence.move.term', enabled: () => !ctx.isNarrow(), onMove: () => this.pane?.refit(true) });
     this.el.addEventListener('keyup', (e) => e.stopPropagation());
   }
 
@@ -172,6 +227,74 @@ export class PtyPanel implements UiComponent, PtyControl {
     if (p) this.show(p, true);
   }
 
+  async newShell(cwd: string): Promise<void> {
+    const p = await createShell(cwd);
+    if (p) this.show(p, true);
+  }
+
+  private run(cmd: string): void {
+    this.pane?.pasteText(`${cmd}\r`);
+  }
+
+  private copyCwd(): void {
+    if (this.info) void navigator.clipboard?.writeText(this.info.cwd).catch(() => undefined);
+  }
+
+  private copyAll(): void {
+    const text = this.pane?.copyAll();
+    if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
+  }
+
+  private zoom(delta: number): void {
+    const size = this.pane?.zoom(delta);
+    if (size) this.saveFontSize(size);
+  }
+
+  /** Volta a fonte ao padrão (Ctrl+0). */
+  private resetFont(): void {
+    const size = this.pane?.setFontSize(14);
+    if (size) this.saveFontSize(size);
+  }
+
+  private saveFontSize(size: number): void {
+    try { localStorage.setItem('fx.term.fontSize', String(size)); } catch { /* preferência opcional */ }
+    this.renderStatus();
+  }
+
+  private openSearch(): void {
+    this.searchBar.hidden = false;
+    this.searchInput.focus();
+    this.searchInput.select();
+    if (this.searchInput.value) this.runSearch(true);
+  }
+
+  private closeSearch(): void {
+    this.searchBar.hidden = true;
+    this.searchInput.value = '';
+    this.searchCount.textContent = '';
+    this.pane?.clearSearch();
+    this.pane?.focus();
+  }
+
+  private runSearch(forward: boolean): void {
+    const query = this.searchInput.value.trim();
+    if (!query) {
+      this.pane?.clearSearch();
+      this.searchCount.textContent = '';
+      return;
+    }
+    const result = this.pane?.search(query, forward);
+    this.searchCount.textContent = !result || !result.total ? tr('sem resultado') : `${result.index}/${result.total}`;
+  }
+
+  private renderStatus(): void {
+    const info = this.info;
+    if (!info) { this.status.textContent = ''; return; }
+    const provider = info.kind === 'shell' ? 'PowerShell' : 'Claude Code';
+    const state = this.link === 'reconnecting' ? tr('reconectando') : info.exitedAt !== undefined ? tr('encerrado') : tr('interativo');
+    this.status.textContent = `${provider} · ${info.cwd} · PID ${info.pid} · ${state}`;
+  }
+
   async stop(agentId: string): Promise<void> {
     await stopAgent(agentId);
     this.ctx.announce(tr('Sessão encerrada.'));
@@ -194,7 +317,7 @@ export class PtyPanel implements UiComponent, PtyControl {
       this.pendingSelect = null;
       this.ctx.select({ type: 'agent', id: agent.id });
     }
-    setText(this.nameEl, agent?.name ?? 'Claude Code');
+    setText(this.nameEl, agent?.name ?? (cur.kind === 'shell' ? tr('Terminal') : 'Claude Code'));
     updateAccountChip(this.accEl, this.ctx.account(cur.account), cur.account);
     // Sem título da conversa: o nome da sala (o caminho inteiro espremia o nome do agente).
     const room = agent ? this.ctx.store.room(agent.roomId) : undefined;
@@ -202,12 +325,13 @@ export class PtyPanel implements UiComponent, PtyControl {
     const ended = cur.exitedAt !== undefined || gone;
     setText(
       this.stateEl,
-      ended ? tr('encerrado') : this.link === 'reconnecting' ? tr('reconectando…') : agent ? '' : cur.resumed ? tr('retomando…') : tr('iniciando…'),
+      ended ? tr('encerrado') : this.link === 'reconnecting' ? tr('reconectando…') : agent || cur.kind === 'shell' ? '' : cur.resumed ? tr('retomando…') : tr('iniciando…'),
     );
     this.actions.withTakeover = false;
     this.actions.render(ended ? null : (agent ?? null));
     this.tabs.render(agent ? agent.id : null);
     this.setMode(false);
+    this.renderStatus();
   }
 
   /** Sessão aberta noutro terminal: quem é, do que se trata e o "Assumir daqui". */
@@ -278,6 +402,10 @@ export class PtyPanel implements UiComponent, PtyControl {
         () => this.closeBtn.focus(),
       );
       this.screen.append(this.pane.el);
+      this.pane.onSearch = () => this.openSearch();
+      this.pane.onZoomKey = (delta) => (delta === 'reset' ? this.resetFont() : this.zoom(delta));
+      const saved = Number(localStorage.getItem('fx.term.fontSize'));
+      if (Number.isFinite(saved) && saved >= 10 && saved <= 24) this.pane.setFontSize(saved);
       return this.pane;
     });
     return this.loading;

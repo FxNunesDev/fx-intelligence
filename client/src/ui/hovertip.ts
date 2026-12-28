@@ -28,6 +28,7 @@ export class HoverTip implements UiComponent {
   private status: HTMLElement;
   private activity: HTMLElement;
   private mood: HTMLElement;
+  private project: HTMLElement;
   private task: HTMLElement;
   private since: HTMLElement;
 
@@ -39,12 +40,14 @@ export class HoverTip implements UiComponent {
     this.status = h('span', { class: 'ui-tip__status' });
     this.activity = createActivityLine();
     this.mood = h('div', { class: 'ui-tip__mood', hidden: true });
+    this.project = h('div', { class: 'ui-tip__project', hidden: true });
     this.task = h('div', { class: 'ui-tip__task', hidden: true });
     this.since = h('span', { class: 'ui-tip__since' });
     this.el = h(
       'div',
       { class: 'ui-tip', attrs: { 'aria-hidden': 'true' } },
       h('div', { class: 'ui-tip__top' }, this.name, this.chip, this.prov),
+      this.project,
       this.task,
       h('div', { class: 'ui-tip__line' }, this.dot, this.status, this.since),
       this.activity,
@@ -99,7 +102,11 @@ export class HoverTip implements UiComponent {
     updateStatusDot(this.dot, status);
     setText(this.status, a.status === 'waiting' && a.waitingFor ? `${statusLabel(a.status)}: ${a.waitingFor}` : `${statusLabel(status)}${a.kind === 'sub' ? ` · ${a.role}` : ''}`);
     setVariant(this.el, 'is-', status);
-    // Do que se trata a sessão (título) e há quanto tempo está nesse estado (ex.: ociosa há 12 min).
+    // Do que se trata a sessão (projeto e título) e há quanto tempo está nesse estado (ex.: ociosa há 12 min).
+    const room = this.ctx.store.room(a.roomId);
+    const project = room?.name?.trim() ?? '';
+    setHidden(this.project, !project);
+    if (project) setText(this.project, project);
     const title = a.title?.trim();
     setHidden(this.task, !title);
     if (title) setText(this.task, title);

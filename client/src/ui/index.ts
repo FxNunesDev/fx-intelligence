@@ -1,12 +1,8 @@
-// Interface do Habblaud (painéis DOM sobre o canvas do escritório).
+// Interface do FX Intelligence (painéis DOM sobre o canvas do escritório).
 // Recebe o OfficeStore (dados) e o WorldApi (canvas) e monta: barra superior com uso por conta,
 // barra lateral, gaveta de detalhes, feed, avisos, configurações, ajuda e estados de carregamento/vazio.
 // DOM incremental: os snapshots (até ~5/s) só marcam a UI como "suja"; tudo é reconciliado uma vez por quadro.
 import { access, onAccessChange } from '../net/access';
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/500.css';
-import '@fontsource/pixelify-sans/600.css';
-import '@fontsource/pixelify-sans/700.css';
 import './styles.css';
 
 import type { OfficeStore } from '../net/store';
@@ -21,6 +17,18 @@ import { FeedPanel } from './feed';
 import { HelpDialog } from './help';
 import { HistoryPopover } from './history';
 import { Deliveries } from './deliveries';
+import { ComputersPanel } from './computers';
+import { SharePanel } from './share';
+import { DirectorsPanel } from './directors';
+import { SpecialistsPanel } from './specialists';
+import { MeetingsPanel } from './meetings';
+import { ProjectsPanel } from './projects';
+import { AutomationsPanel } from './automations';
+import { OperationsHealthPanel } from './operations-health';
+import { AuditPanel } from './audit-panel';
+import { FxWorkersPanel } from './fx-workers';
+import { AgentControlsPanel } from './agent-controls';
+import { ConversationHub } from './conversation-hub';
 import { HoverTip } from './hovertip';
 import { hasRunningShells } from './model';
 import { hasCodexPermission } from './provider';
@@ -50,6 +58,8 @@ import { SceneSwitch, type CitySceneHost } from './world/scene-switch';
 import { worldSource } from '../net/world';
 import { FreeArea } from './viewport';
 import { tr } from '../../../shared/i18n';
+import { observeScreen } from './screen-control';
+import type { ControlScreen } from '../../../shared/control-screens';
 
 /** Relógio dos tempos relativos ("há 5 s"). */
 const CLOCK_MS = 5_000;
@@ -221,8 +231,15 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
     newSession: (cwd, account) => pty.newSession(cwd, account),
     open(id, opener) {
       const readOnly = !!store.snapshot?.meta.terminal && !store.replaying;
-      if (pty.ptyOf(id) || (pty.enabled && !readOnly && ctx.agent(id)?.kind === 'main')) pty.openAgent(id);
-      else {
+      const agent = ctx.agent(id);
+      const provider = agent?.provider ?? 'claude';
+      if (pty.ptyOf(id) || (provider === 'claude' && pty.enabled && !readOnly && agent?.kind === 'main')) pty.openAgent(id);
+      else if (provider === 'opencode' || provider === 'external') {
+        // OpenCode/agente externo não tem conversa ao vivo aqui: abre o shell na pasta; sem PTY, só avisa.
+        const cwd = agent ? store.room(agent.roomId)?.path : undefined;
+        if (pty.enabled && cwd) void pty.newShell(cwd);
+        else if (!pty.enabled) ctx.announce(pty.reason);
+      } else {
         pty.close();
         terminal.open(id, opener);
       }
@@ -238,6 +255,39 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Entregas: o que os agentes terminaram (primeiro botão do grupo: é o que mais se usa pelo celular).
   const deliveries = new Deliveries(ctx, terminal);
   topbar.panelGroup.prepend(deliveries.button);
+  const computers = new ComputersPanel();
+  topbar.panelGroup.prepend(computers.button);
+  const share = new SharePanel(ctx);
+  topbar.panelGroup.prepend(share.button);
+  const directors = new DirectorsPanel(ctx);
+  topbar.panelGroup.prepend(directors.button);
+  const specialists = new SpecialistsPanel(ctx);
+  topbar.panelGroup.prepend(specialists.button);
+  const meetings = new MeetingsPanel(ctx);
+  topbar.panelGroup.prepend(meetings.button);
+  const projects = new ProjectsPanel(ctx);
+  topbar.panelGroup.prepend(projects.button);
+  const fxWorkers = new FxWorkersPanel((workers) => world.setFxWorkers?.(workers), topbar);
+  topbar.panelGroup.prepend(fxWorkers.button);
+  const automations = new AutomationsPanel(ctx);
+  const operationsHealth = new OperationsHealthPanel();
+const auditPanel = new AuditPanel();
+topbar.panelGroup.prepend(auditPanel.button);
+  topbar.panelGroup.prepend(operationsHealth.button);
+  topbar.panelGroup.prepend(automations.button);
+  const agentControls = new AgentControlsPanel(ctx);
+  const conversations = new ConversationHub(ctx);
+  const controlledScreens: [ControlScreen, HTMLElement][] = [
+    ['conversations', conversations.el], ['directors', directors.el], ['specialists', specialists.el],
+    ['meetings', meetings.el], ['projects', projects.el], ['automations', automations.el],
+    ['workers', fxWorkers.el], ['computers', computers.el], ['share', share.el],
+    ['deliveries', deliveries.controlElement], ['agent-controls', agentControls.el],
+    ['health', operationsHealth.el], ['audit', auditPanel.el],
+  ];
+  for (const [screen, element] of controlledScreens) observeScreen(screen, element);
+  topbar.setOpenCodeAction(() => fxWorkers.openOpenCode());
+  topbar.panelGroup.prepend(agentControls.button);
+  topbar.panelGroup.prepend(conversations.button);
   // Links com ?agent= / ?delivery= (abrem o agente ou a entrega ao carregar).
   const openLink = (url: URL) => {
     const agent = url.searchParams.get('agent');
@@ -258,15 +308,20 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   };
   if (typeof location !== 'undefined') openLink(new URL(location.href));
   drawer = new Drawer(ctx, terminal, pty);
+  observeScreen('terminal', terminal.el);
+  observeScreen('shell', pty.el);
+  observeScreen('details', drawer.el, 'class');
   const feed = new FeedPanel(ctx);
   const toasts = new Toasts(ctx);
   const updateToaster = new UpdateToaster(ctx, (n) => toasts.push(n));
   const quotaToaster = new QuotaToaster(ctx, (n) => toasts.push(n));
-  // Habblaud World (em desenvolvimento): a janela própria (botão na barra do topo) e os popups de lançamento, só com
+  // FX World (em desenvolvimento): a janela própria (botão na barra do topo) e os popups de lançamento, só com
   // meta.world ligado. As Configurações só recebem dela a dica do tema em Aparência.
   const hw = worldSource(store);
   worldDialog = new WorldDialog(ctx, hw, topbar.worldBtn);
   settings = new SettingsPopover(ctx, notifier, sound, worldDialog);
+  observeScreen('settings', settings.el);
+  observeScreen('world', worldDialog.el);
   const popups = new WorldPopups(ctx, hw, { openWorld: (screen) => worldDialog.show(screen, topbar.worldBtn), panelOpen: () => settings.isOpen || worldDialog.isOpen });
   // Chip "🏙️ no mundo" / "⏸ pausado" na barra do topo (conta aprovada; nunca pela porta do celular).
   const worldChip = new WorldChip(ctx, hw, () => worldDialog.show('home'), (n) => toasts.push(n));
@@ -303,11 +358,20 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Cidade dos projetos: um prédio por projeto; clicar mostra no escritório só as salas dele (o selo na barra desfaz).
   const projectCity = new ProjectCity(ctx);
   topbar.addPanelButton(projectCity.button);
+  topbar.organizePanels([
+    [conversations.button, tr('Conversas')],
+    [directors.button, tr('Diretoria')],
+    [specialists.button, tr('Especialistas')],
+    [projects.button, tr('Projetos')],
+    [automations.button, tr('Automações')],
+  ]);
   topbar.addStatus(projectCity.chip);
   // Botão direito numa sala (lista lateral ou escritório): renomear.
   const renamer = new RoomRenamer(ctx);
   ctx.renameRoom = (id, at) => renamer.open(id, at);
   world.onRoomContextMenu?.((id, at) => renamer.open(id, at));
+  // Ao fechar Conversas, volta o escritório ao enquadramento normal.
+  window.addEventListener('hub:closed', () => world.overview());
   const empty = new EmptyState(ctx);
   const banner = new ConnectionBanner(ctx);
   const update = new UpdateBanner(store);
@@ -322,7 +386,8 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   const scrim = h('div', { class: 'ui-scrim', attrs: { 'aria-hidden': 'true' }, on: { click: () => ctx.togglePanel('sidebar', false) } });
 
   root.classList.add('ui-root');
-  root.append(topbar.el, sidebar.el, scrim, feed.el, drawer.el, terminal.el, pty.el, toasts.el, banner.el, update.el, empty.el, popups.el, tip.el, settings.el, worldDialog.el, history.el, deliveries.el, projectCity.el, help.el, renamer.el, live, splash.el);
+  root.append(topbar.el, sidebar.el, scrim, feed.el, drawer.el, terminal.el, pty.el, toasts.el, banner.el, update.el, empty.el, popups.el, tip.el, settings.el, worldDialog.el, history.el, deliveries.el, agentControls.el, conversations.el, automations.el, operationsHealth.el, fxWorkers.el, computers.el, share.el, directors.el, specialists.el, meetings.el, projects.el, projectCity.el, help.el, renamer.el, live, splash.el);
+root.append(auditPanel.el);
   area = new FreeArea(world, { root, topbar: topbar.el, sidebar: sidebar.el, drawer: drawer.el, feed: feed.el }, () => ({
     sidebar: panels.sidebar,
     feed: panels.feed,
@@ -331,7 +396,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   }));
   drawer.onLayoutChange = () => applyLayout();
 
-  const components: UiComponent[] = [topbar, sidebar, drawer, terminal, pty, history, deliveries, feed, toasts, settings, empty, banner, tip, notifier, splash, timelapse, sound, day, projectCity, updateToaster, quotaToaster, worldDialog, popups, worldChip];
+  const components: UiComponent[] = [topbar, sidebar, drawer, terminal, pty, history, deliveries, computers, share, directors, specialists, meetings, projects, automations, fxWorkers, agentControls, conversations, feed, toasts, settings, empty, banner, tip, notifier, splash, timelapse, sound, day, projectCity, updateToaster, quotaToaster, worldDialog, popups, worldChip];
   if (scene) components.push(scene);
   root.append(worldSocial.el);
   components.push(worldSocial);
@@ -409,6 +474,23 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
     if (!uiSelecting) area.selectionChangedExternally(prev, sel);
     applyLayout(uiSelecting ? { refocus: false } : {});
     invalidate();
+    // Clique no boneco abre a tela daquele agente (a gaveta), sem cobrir o escritório com a tela Conversas.
+    // Clique nas outras partes da sala abre a tela Conversas. Tarefas de Worker continuam abrindo a conversa delas.
+    if (!uiSelecting && sel?.type === 'agent') {
+      const id = sel.id;
+      if (id.startsWith('fx-agent:')) {
+        const parts = id.slice('fx-agent:'.length).split(':');
+        const workerId = parts[0];
+        const taskId = parts[1];
+        if (workerId && taskId && taskId !== 'standby') {
+          window.dispatchEvent(new CustomEvent('hub:open-task', { detail: { workerId, taskId } }));
+        } else if (workerId) {
+          window.dispatchEvent(new CustomEvent('hub:new-task', { detail: { workerId } }));
+        }
+      }
+    } else if (!uiSelecting && sel?.type === 'room') {
+      conversations.open();
+    }
   });
   narrowMq?.addEventListener('change', (e) => {
     if (e.matches) {
@@ -523,16 +605,24 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
 
   /**
    * Atalho T: abre a janela de terminal do agente selecionado (ver `router`) ou fecha a que estiver aberta.
+   * O roteador escolhe o terminal certo: shell para OpenCode, conversa ao vivo para Codex/Claude.
    */
   function toggleTerminal(): void {
     const id = selection?.type === 'agent' ? selection.id : null;
-    if (id !== null && pty.enabled && ctx.agent(id)?.kind === 'main') return router.toggle(id);
-    if (id === null && pty.isOpen) return pty.close();
-    if (terminal.isOpen && (id === null || terminal.agentId === id)) terminal.close();
-    else if (id === null) ctx.announce(tr('Selecione um agente para abrir o terminal.'));
-    else if (!store.snapshot?.meta.terminal || !access().terminal) ctx.announce(`${TERMINAL_UNAVAILABLE_HINT}.`);
-    else if (!ctx.agent(id)) ctx.announce(tr('O agente já saiu do escritório.'));
-    else terminal.open(id);
+    if (id === null) {
+      if (pty.isOpen) return pty.close();
+      if (terminal.isOpen) return terminal.close();
+      ctx.announce(tr('Selecione um agente para abrir o terminal.'));
+      return;
+    }
+    if (router.openAgentId === id) {
+      pty.close();
+      terminal.close();
+      return;
+    }
+    if (!ctx.agent(id)) return ctx.announce(tr('O agente já saiu do escritório.'));
+    if (!router.available) return ctx.announce(`${TERMINAL_UNAVAILABLE_HINT}.`);
+    router.open(id);
   }
 
   // ---------------------------------------------------------------- início

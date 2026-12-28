@@ -17,7 +17,7 @@ export async function postPty<T = unknown>(url: string, body: unknown): Promise<
   try {
     res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
   } catch {
-    throw new Error(tr('o Habblaud não respondeu'));
+    throw new Error(tr('o FX Intelligence não respondeu'));
   }
   if (res.status === 204) return undefined;
   const j = (await res.json().catch(() => ({}))) as { error?: string };
@@ -30,6 +30,11 @@ const SIZE = { cols: 120, rows: 32 };
 /** Sessão nova do Claude Code na pasta (e conta) indicada. */
 export function createPty(cwd: string, account?: string): Promise<PtyInfo | undefined> {
   return postPty<PtyInfo>('/api/pty', { cwd, account, ...SIZE });
+}
+
+/** Shell do sistema na pasta (Windows: PowerShell), sem depender do Claude Code. */
+export function createShell(cwd: string): Promise<PtyInfo | undefined> {
+  return postPty<PtyInfo>('/api/pty', { cwd, shell: true, ...SIZE });
 }
 
 /** Encerra a sessão noutro terminal e continua a mesma conversa aqui. */

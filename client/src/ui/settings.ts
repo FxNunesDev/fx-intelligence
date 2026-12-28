@@ -1,4 +1,4 @@
-// Configurações (popover): opções do escritório, avisos, modo demonstração e Sobre (versão). O Habblaud World tem a
+// Configurações (popover): opções do escritório, avisos, modo demonstração e Sobre (versão). O FX World tem a
 // janela própria (ui/world/world-dialog.ts); daqui só sai a dica do tema em Aparência, que também vai para o prédio.
 import { access, remoteLogout } from '../net/access';
 import type { UiComponent, UiContext } from './context';
@@ -10,6 +10,7 @@ import { PushSettingsGroup } from './settings-push';
 import { SoundSettingsGroup } from './settings-sound';
 import type { SoundControl } from './sound';
 import { AboutGroup } from './version';
+import { knowledgeDiagnosticsGroup } from './settings-knowledge';
 import type { WorldThemeLink } from './world/world-dialog';
 import { LOCALE_STORAGE_KEY, LOCALES, normalizeLocale, tr, type Locale } from '../../../shared/i18n';
 
@@ -87,6 +88,7 @@ export class SettingsPopover implements UiComponent {
   readonly el: HTMLElement;
   private switches = new Map<BoolPref | 'demo', SwitchRefs>();
   private bubbles: ReturnType<typeof segmented<UiPrefs['bubbles']>>;
+  private labelDetail: ReturnType<typeof segmented<UiPrefs['labelDetail']>>;
   private liveliness: ReturnType<typeof segmented<UiPrefs['liveliness']>>;
   private daylight: ReturnType<typeof segmented<UiPrefs['daylight']>>;
   private theme: ReturnType<typeof segmented<UiPrefs['theme']>>;
@@ -106,7 +108,7 @@ export class SettingsPopover implements UiComponent {
     private ctx: UiContext,
     private notifier: Notifier,
     sound: SoundControl,
-    /** A janela do Habblaud World: a dica do tema em Aparência e o envio do tema ao prédio. */
+    /** A janela do FX World: a dica do tema em Aparência e o envio do tema ao prédio. */
     private readonly world: WorldThemeLink,
   ) {
     const sw = (key: BoolPref | 'demo', label: string, hint: string, onToggle: () => void) => {
@@ -124,6 +126,14 @@ export class SettingsPopover implements UiComponent {
         ['none', tr('Nenhum')],
       ],
       (v) => ctx.updatePrefs({ bubbles: v }),
+    );
+    this.labelDetail = segmented<UiPrefs['labelDetail']>(
+      tr('Nível das etiquetas'),
+      [
+        ['full', tr('Completas')],
+        ['compact', tr('Compactas')],
+      ],
+      (v) => ctx.updatePrefs({ labelDetail: v }),
     );
     this.liveliness = segmented<UiPrefs['liveliness']>(
       tr('Movimento pelo escritório'),
@@ -171,7 +181,7 @@ export class SettingsPopover implements UiComponent {
       h('span', { class: 'ui-set__hint', text: tr('Compactas: só a recepção e um lounge com copa, sem banheiros, deixando mais espaço para as salas de projeto. A página recarrega.') }),
     );
     this.soundGroup = new SoundSettingsGroup(ctx, sound);
-    // Notificações com o Habblaud fechado (Web Push): a seção se esconde sozinha sem PushManager ou sem /api/push.
+    // Notificações com o FX Intelligence fechado (Web Push): a seção se esconde sozinha sem PushManager ou sem /api/push.
     this.pushGroup = new PushSettingsGroup(ctx);
     void this.pushGroup.load();
 
@@ -182,7 +192,7 @@ export class SettingsPopover implements UiComponent {
       (v) => pickLanguage(v),
     );
     this.language.row.append(
-      h('span', { class: 'ui-set__hint', text: tr('Os textos das atividades vêm do servidor: seguem HABBLAUD_LANG ou o idioma do sistema onde o Habblaud roda (o inglês, só com HABBLAUD_LANG=en).') }),
+      h('span', { class: 'ui-set__hint', text: tr('Os textos das atividades vêm do servidor: seguem o idioma configurado no FX Intelligence ou o idioma do sistema (inglês com FX_LANG=en).') }),
     );
 
     this.demoGroup = h(
@@ -224,6 +234,7 @@ export class SettingsPopover implements UiComponent {
         { class: 'ui-set-group' },
         h('h3', { text: tr('Escritório') }),
         sw('showNames', tr('Mostrar nomes'), tr('Etiqueta com o nome acima de cada personagem.'), flip('showNames')),
+        this.labelDetail.row,
         this.bubbles.row,
         this.liveliness.row,
         this.daylight.row,
@@ -247,6 +258,7 @@ export class SettingsPopover implements UiComponent {
       h('div', { class: 'ui-set-group' }, h('h3', { text: tr('Idioma') }), this.language.row),
       this.demoGroup,
       this.remoteGroup,
+      ...(!access().remote && !this.ctx.store.mock ? [knowledgeDiagnosticsGroup()] : []),
       this.about.el,
     );
     this.el.addEventListener('toggle', () => {
@@ -313,6 +325,7 @@ export class SettingsPopover implements UiComponent {
       r.btn.disabled = key === 'demo' && this.demoBusy;
     }
     this.bubbles.set(p.bubbles);
+    this.labelDetail.set(p.labelDetail);
     this.liveliness.set(p.liveliness);
     this.daylight.set(p.daylight);
     this.theme.set(p.theme);

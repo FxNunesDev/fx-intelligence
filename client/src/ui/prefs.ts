@@ -1,14 +1,16 @@
-// Preferências da interface, persistidas em localStorage ('habblaud:prefs').
+// Preferências da interface, persistidas em localStorage ('fx-intelligence:prefs').
 // Puro: o armazenamento é injetado (testável em node).
 import { DEFAULT_SOUND_SETTINGS, sanitizeSoundSettings, type SoundSettings } from '../audio/scheduler';
 import type { Dismissal } from './dismiss';
 import type { CoreLayout, DaylightMode, WorldOptions } from '../world/api';
 import { DEFAULT_WORLD_OPTIONS } from '../world/api';
 
-export const PREFS_KEY = 'habblaud:prefs';
+export const PREFS_KEY = 'fx-intelligence:prefs';
 
 export interface UiPrefs {
   showNames: boolean;
+  /** Etiqueta do agente: completa (nome + projeto + tarefa) ou compacta (só nome). */
+  labelDetail: 'full' | 'compact';
   bubbles: WorldOptions['bubbles'];
   liveliness: WorldOptions['liveliness'];
   /** Ciclo dia/noite: automático (hora local), sempre dia ou sempre noite. */
@@ -34,12 +36,13 @@ export interface UiPrefs {
   hiddenAccounts: string[];
   /** Agentes dispensados: saem do escritório desta página até a sessão fazer algo novo (ver ui/dismiss.ts). */
   dismissedAgents: Dismissal[];
-  /** Habblaud World: aviso quando o primeiro visitante entra no seu prédio (a cada conexão). Ligado por padrão. */
+  /** FX World: aviso quando o primeiro visitante entra no seu prédio (a cada conexão). Ligado por padrão. */
   worldVisitNotify: boolean;
 }
 
 export const DEFAULT_PREFS: UiPrefs = {
   showNames: DEFAULT_WORLD_OPTIONS.showNames,
+  labelDetail: DEFAULT_WORLD_OPTIONS.labelDetail ?? 'full',
   bubbles: DEFAULT_WORLD_OPTIONS.bubbles,
   liveliness: DEFAULT_WORLD_OPTIONS.liveliness,
   daylight: 'auto',
@@ -70,6 +73,7 @@ export function sanitizePrefs(raw: unknown): UiPrefs {
   const d = DEFAULT_PREFS;
   return {
     showNames: bool(o.showNames, d.showNames),
+    labelDetail: oneOf(o.labelDetail, ['full', 'compact'] as const, d.labelDetail),
     bubbles: oneOf(o.bubbles, ['all', 'important', 'none'] as const, d.bubbles),
     liveliness: oneOf(o.liveliness, ['calm', 'normal', 'lively'] as const, d.liveliness),
     // preferências antigas: o interruptor "dia e noite" desligado vira "sempre dia"
@@ -124,7 +128,7 @@ export function savePrefs(storage: StorageLike | null, prefs: UiPrefs): void {
 
 /** Parte das preferências que o mundo (canvas) consome. */
 export function worldOptionsFrom(p: UiPrefs): Partial<WorldOptions> {
-  return { showNames: p.showNames, bubbles: p.bubbles, liveliness: p.liveliness, dayNight: p.daylight !== 'day', daylight: p.daylight, theme: p.theme, powerSave: p.powerSave };
+  return { showNames: p.showNames, labelDetail: p.labelDetail, bubbles: p.bubbles, liveliness: p.liveliness, dayNight: p.daylight !== 'day', daylight: p.daylight, theme: p.theme, powerSave: p.powerSave };
 }
 
 /** localStorage com proteção contra navegadores que lançam exceção ao acessá-lo. */
@@ -137,12 +141,12 @@ export function safeLocalStorage(): Storage | null {
 }
 
 /**
- * Migração do nome antigo (CodeTown, até a 0.3.2): as chaves eram `codetown:prefs`,
- * `codetown:update-seen`, `codetown.wallets.v1`... e passaram a começar com `habblaud`.
+ * Migração dos nomes antigos (CodeTown e Habblaud): as chaves eram `codetown:prefs`,
+ * `codetown:update-seen`, `codetown.wallets.v1`... e passaram a começar com `fx-intelligence`.
  */
-const LEGACY_NAME = 'codetown';
-const LEGACY_PREFIXES = [`${LEGACY_NAME}:`, `${LEGACY_NAME}.`];
-const NAME = 'habblaud';
+const LEGACY_NAMES = ['habblaud', 'codetown'] as const;
+const legacyNameOf = (key: string) => LEGACY_NAMES.find((name) => key.startsWith(`${name}:`) || key.startsWith(`${name}.`));
+const NAME = 'fx-intelligence';
 
 type ListableStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
@@ -158,7 +162,7 @@ export function migrateLegacyKeys(storage: ListableStorage | null): number {
     // Lista antes de mexer: apagar durante a varredura muda os índices de key(i).
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
-      if (key && LEGACY_PREFIXES.some((p) => key.startsWith(p))) legacy.push(key);
+      if (key && legacyNameOf(key)) legacy.push(key);
     }
   } catch {
     return 0;
@@ -167,7 +171,7 @@ export function migrateLegacyKeys(storage: ListableStorage | null): number {
   for (const old of legacy) {
     try {
       const value = storage.getItem(old);
-      const key = NAME + old.slice(LEGACY_NAME.length);
+      const key = NAME + old.slice(legacyNameOf(old)!.length);
       if (value !== null && storage.getItem(key) === null) {
         storage.setItem(key, value);
         copied++;

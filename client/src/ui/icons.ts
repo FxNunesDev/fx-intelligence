@@ -31,6 +31,42 @@ export function pixelIcon(rows: readonly string[], palette: Readonly<Record<stri
 }
 
 export const ICONS = {
+  agents: pixelIcon([
+    '..###....###..',
+    '.#####..#####.',
+    '.#####..#####.',
+    '..###....###..',
+    '...########...',
+    '..##########..',
+    '.##..####..##.',
+    '##...####...##',
+    '.....####.....',
+    '.....####.....',
+  ]),
+  computers: pixelIcon([
+    '..########..',
+    '.##......##.',
+    '##..####..##',
+    '##..#..#..##',
+    '##..####..##',
+    '.##......##.',
+    '..########..',
+    '....####....',
+    '...##..##...',
+    '..########..',
+  ]),
+  automations: pixelIcon([
+    '..########..',
+    '.#........#.',
+    '#...####...#',
+    '#..#....#..#',
+    '#..#.##.#..#',
+    '#..#....#..#',
+    '#...####...#',
+    '.#........#.',
+    '..########..',
+    '....####....',
+  ]),
   overview: pixelIcon([
     '###....###',
     '#........#',
@@ -321,17 +357,23 @@ export const ICONS = {
   attach: pixelIcon(['...###..', '..#...#.', '..#.#.#.', '..#.#.#.', '..#.#.#.', '..#.#.#.', '..#...#.', '...###..']),
   lock: pixelIcon(['..####..', '.##..##.', '.#....#.', '.#....#.', '########', '###..###', '###..###', '########', '########']),
   chevronDown: pixelIcon(['#......#', '##....##', '.##..##.', '..####..', '...##...']),
+  /** Caixa com duas setas: pasta compartilhada / entrega entre PCs. */
+  share: pixelIcon(['##########', '#........#', '#..####..#', '#.#....#.#', '#..#..#..#', '#...##...#', '#..####..#', '#........#', '##########']),
+  /** Caixa com uma seta para baixo: arquivar o agente sem apagar o histórico. */
+  archive: pixelIcon(['##########', '#........#', '#........#', '#...##...#', '#..####..#', '#.######.#', '#...##...#', '#........#', '##########']),
   chevronUp: pixelIcon(['...##...', '..####..', '.##..##.', '##....##', '#......#']),
   arrowDown: pixelIcon(['...##...', '...##...', '...##...', '#######.', '.#####..', '..###...', '...#....'].map((r) => r.padEnd(8, '.'))),
-  /** Cidade do Habblaud World (botão Mundo): prédios de alturas diferentes. */
+  /** Cidade do FX World (botão Mundo): prédios de alturas diferentes. */
   city: pixelIcon(['......##..', '..##..##..', '..##.####.', '####.#..#.', '#..#.####.', '####.#..#.', '#..#.####.', '####.#..#.', '##########']),
   /** O escritório (botão de volta da cidade): um prédio com porta. */
   office: pixelIcon(['..######..', '..#.##.#..', '..######..', '..#.##.#..', '..######..', '..#.##.#..', '..##..##..', '..##..##..', '##########']),
+  /** Cadastro de projetos: pasta/lista com marcadores. */
+  projects: pixelIcon(['#########', '#.......#', '#.##.##.#', '#.......#', '#.#####.#', '#.......#', '#.##.##.#', '#.......#', '#########']),
 } as const;
 
 export type IconKey = keyof typeof ICONS;
 
-/** Marca do Habblaud em pixels (usada quando /assets/brand/logo-mark.png não existe): prédio com janelas acesas. */
+/** Marca do FX Intelligence em pixels (usada quando /assets/brand/logo-mark.png não existe): prédio com janelas acesas. */
 export const FALLBACK_MARK = pixelIcon(
   [
     '.....######.....',
@@ -354,7 +396,7 @@ export const FALLBACK_MARK = pixelIcon(
 );
 
 /**
- * Logotipo "Habblaud" em pixels, com a mesma fonte bitmap da placa da marca (assets/brand/signage.png, gerada por
+ * Logotipo "FX Intelligence" em pixels, com a mesma fonte bitmap da placa da marca (assets/brand/signage.png, gerada por
  * scripts/assets/pixelart.py): a Pixelify Sans não fica nítida nesse tamanho.
  * c = "Hab" (creme), t = "blaud" (âmbar), s = sombra de 1 px.
  */

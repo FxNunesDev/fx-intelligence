@@ -22,11 +22,26 @@ vi.mock('./terminal');
 vi.mock('./toasts');
 vi.mock('./version');
 vi.mock('./update');
+vi.mock('./share');
+vi.mock('./agent-controls');
+vi.mock('./fx-workers');
+vi.mock('./conversation-hub');
+vi.mock('./directors');
+vi.mock('./specialists');
+vi.mock('./meetings');
+vi.mock('./projects');
+vi.mock('./automations');
+vi.mock('./operations-health');
 vi.mock('./viewport');
+// O mock precisa acompanhar a interface usada por createUI: o TopBar real (topbar.ts) tem `organizePanels`
+// (acessos principais x menu "Mais"); sem ele createUI quebrava no teste, não no app.
 vi.mock('./topbar', () => ({ TopBar: class {
   panelGroup = { prepend() {} };
   addPanelButton() {}
   addStatus() {}
+  setOpenCodeAction() {}
+  setGatewayRetry() {}
+  organizePanels() {}
   render() {}
 } }));
 
@@ -84,6 +99,15 @@ describe('timelapse: relógio dos painéis', () => {
       documentElement: new ElementStub(),
       addEventListener() {},
     });
+    vi.stubGlobal('window', {
+      devicePixelRatio: 1,
+      setInterval: (fn: () => void, ms?: number) => setInterval(fn, ms),
+      clearInterval: (id?: unknown) => clearInterval(id as ReturnType<typeof setTimeout>),
+      setTimeout: (fn: () => void, ms?: number) => setTimeout(fn, ms),
+      clearTimeout: (id?: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>),
+      addEventListener() {},
+      removeEventListener() {},
+    });
     vi.stubGlobal('addEventListener', () => {});
     vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 16));
     vi.stubGlobal('cancelAnimationFrame', (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
@@ -91,9 +115,18 @@ describe('timelapse: relógio dos painéis', () => {
       { t: 'k', at: from, v: 1, every: 300_000, rooms: [], agents: [], accounts: [] },
       { t: 'end', at: from + 600_000 },
     ];
-    vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ recording: true, days: [{ day: '2026-10-07', from, to: from + 600_000 }] })))
-      .mockResolvedValueOnce(new Response(records.map((r) => JSON.stringify(r)).join('\n'))));
+    // URL-aware: outros painéis reais buscam na rede ao construir e não podem
+    // consumir as respostas da linha do tempo (mockResolvedValueOnce era frágil).
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      const path = String(url);
+      if (path.includes('/api/timeline/days')) {
+        return new Response(JSON.stringify({ recording: true, days: [{ day: '2026-10-07', from, to: from + 600_000 }] }));
+      }
+      if (path.includes('/api/timeline/')) {
+        return new Response(records.map((r) => JSON.stringify(r)).join('\n'));
+      }
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    }));
     let playback: WorldPlayback | null = null;
     const world = {
       getSelection: () => null,

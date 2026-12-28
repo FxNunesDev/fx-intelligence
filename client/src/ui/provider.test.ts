@@ -62,21 +62,23 @@ describe('ferramenta (Claude Code ou Codex)', () => {
     expect(accountChipLabel(undefined, '', 'claude')).toBe('Conta desconhecida');
   });
 
-  it('escritório vazio: atalhos só das contas do Claude Code; o Codex entra quando há conta dele', () => {
+  it('escritório vazio: atalhos só das contas do Claude Code; Codex/OpenCode entram pelo nome', () => {
     const c = { short: 'C' };
     const d = { short: 'D' };
     const x = { short: 'X', provider: 'codex' as const };
+    const o = { short: 'O', provider: 'opencode' as const };
     expect(emptyOfficeHint([c, d])).toBe('Abra o Claude Code em qualquer projeto (atalhos c ou d) e veja seu agente chegar.');
     expect(emptyOfficeHint([c, d, x])).toBe('Abra o Claude Code (atalhos c ou d) ou o Codex em qualquer projeto e veja seu agente chegar.');
-    expect(emptyOfficeHint([x])).toBe('Abra o Claude Code ou o Codex em qualquer projeto e veja seu agente chegar.');
-    expect(emptyOfficeHint([])).toBe('Abra o Claude Code em qualquer projeto e veja seu agente chegar.');
+    expect(emptyOfficeHint([x])).toBe('Abra o Codex em qualquer projeto e veja seu agente chegar.');
+    expect(emptyOfficeHint([x, o])).toBe('Abra o Codex ou o OpenCode em qualquer projeto e veja seu agente chegar.');
+    expect(emptyOfficeHint([])).toBe('Abra o Codex ou o OpenCode em qualquer projeto e veja seu agente chegar.');
   });
 
-  it('escritório vazio: a conta do OpenCode não entra nos atalhos (a dica não muda por causa dela)', () => {
+  it('escritório vazio: a conta do OpenCode não entra nos atalhos e aparece pelo nome', () => {
     const c = { short: 'C' };
     const o = { short: 'O', provider: 'opencode' as const };
-    expect(emptyOfficeHint([c, o])).toBe(emptyOfficeHint([c]));
-    expect(emptyOfficeHint([o])).toBe(emptyOfficeHint([]));
+    expect(emptyOfficeHint([c, o])).toBe('Abra o Claude Code (atalho c) ou o OpenCode em qualquer projeto e veja seu agente chegar.');
+    expect(emptyOfficeHint([o])).toBe('Abra o OpenCode em qualquer projeto e veja seu agente chegar.');
   });
 
   it('relógio de 1 s enquanto há pedido do hook do Codex esperando (o do canal paralelo não tem prazo nem contador)', () => {
@@ -92,13 +94,13 @@ describe('ferramenta (Claude Code ou Codex)', () => {
     expect(hasCodexPermission(null)).toBe(false);
   });
 
-  it('dica do Codex ao vivo: os hooks para ver ao vivo e aprovar no app/VS Code/CLI fora do daemon; o terminal no daemon aprova sem eles só no modo Node com o terminal do Habblaud; no Docker, o hook', () => {
+  it('dica do Codex ao vivo: os hooks para ver ao vivo e aprovar no app/VS Code/CLI fora do daemon; o terminal no daemon aprova sem eles só no modo Node com o terminal do FX Intelligence; no Docker, o hook', () => {
     expect(CODEX_LIVE_HINT).toContain('`npm run codex:install`');
     expect(CODEX_LIVE_HINT).toContain('`/hooks`');
     expect(CODEX_LIVE_HINT).toMatch(/app, do VS Code e da CLI fora do daemon/);
     expect(CODEX_LIVE_HINT).toMatch(/ligado ao daemon aprova por aqui sem eles/);
     expect(CODEX_LIVE_HINT).toContain('modo Node');
-    expect(CODEX_LIVE_HINT).toContain('terminal do Habblaud ligado');
+    expect(CODEX_LIVE_HINT).toContain('terminal do FX Intelligence ligado');
     expect(CODEX_LIVE_HINT).toMatch(/no Docker, vale o hook/);
   });
 

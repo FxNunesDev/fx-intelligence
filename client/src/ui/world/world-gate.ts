@@ -1,4 +1,4 @@
-// As travas da seção do Habblaud World. Fica fora de settings-world.ts para o chip, os avisos e a troca de cena
+// As travas da seção do FX World. Fica fora de settings-world.ts para o chip, os avisos e a troca de cena
 // consultarem o modo sem puxar a janela inteira para o bundle principal.
 import { access } from '../../net/access';
 import type { WorldSource } from '../../net/world';

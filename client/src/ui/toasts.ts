@@ -84,12 +84,17 @@ export class Toasts implements UiComponent {
     const count = h('span', { class: 'ui-toast__count', hidden: true });
     const body = h(
       'button',
-      { class: 'ui-toast__body', type: 'button', title: n.agentId || n.roomId ? tr('Mostrar no escritório') : '' },
+      { class: 'ui-toast__body', type: 'button', title: n.level === 'success' && n.agentId ? tr('Abrir a conversa do agente') : n.agentId || n.roomId ? tr('Mostrar no escritório') : '' },
       agent ? createAvatar(agent, 'xs') : null,
       h('span', { class: 'ui-toast__text', text: n.text }),
       count,
     );
     body.addEventListener('click', () => {
+      // Aviso de conclusão (ex.: "concluiu em ..."): abre direto a conversa do agente para ler a resposta.
+      if (n.level === 'success' && n.agentId && this.ctx.agent(n.agentId)) {
+        window.dispatchEvent(new CustomEvent('hub:open-agent', { detail: { agentId: n.agentId } }));
+        return;
+      }
       if (n.agentId && this.ctx.agent(n.agentId)) this.ctx.select({ type: 'agent', id: n.agentId }, { focus: true });
       else if (n.roomId && this.ctx.store.room(n.roomId)) this.ctx.select({ type: 'room', id: n.roomId }, { focus: true });
     });

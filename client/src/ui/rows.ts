@@ -5,8 +5,9 @@
 import type { AccountInfo, AgentInfo } from '../../../shared/types';
 import { createAvatar, updateAvatar, type AvatarSize } from './avatar';
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
-import { formatDuration } from './format';
+import { formatDuration, formatUSD } from './format';
 import { activityFallback, shellLine, shellWaitIn, statusLabel } from './model';
+import { localAgentBackgroundRunning } from './background-activity';
 import { replyActivity } from './reply';
 import {
   createAccountChip,
@@ -24,6 +25,8 @@ import { tr } from '../../../shared/i18n';
 interface RowRefs {
   avatar: HTMLElement;
   name: HTMLElement;
+  /** Custo acumulado/estimado da sessão (ao lado do nome), quando o agente informa. */
+  cost: HTMLElement;
   chip: HTMLElement;
   role: HTMLElement;
   dot: HTMLElement;
@@ -40,6 +43,7 @@ const refs = new WeakMap<HTMLElement, RowRefs>();
 export function createAgentRow(agent: AgentInfo, onPick: (id: string) => void, size: AvatarSize = 'md'): HTMLButtonElement {
   const avatar = createAvatar(agent, size);
   const name = h('span', { class: 'ui-agent__name' });
+  const cost = h('span', { class: 'ui-agent__cost', hidden: true });
   const chip = createAccountChip('sm');
   const role = createRoleBadge();
   const dot = createStatusDot();
@@ -50,12 +54,12 @@ export function createAgentRow(agent: AgentInfo, onPick: (id: string) => void, s
     'button',
     { class: 'ui-agent', type: 'button' },
     avatar,
-    h('span', { class: 'ui-agent__main' }, h('span', { class: 'ui-agent__top' }, name, chip, since, role), task, activity),
+    h('span', { class: 'ui-agent__main' }, h('span', { class: 'ui-agent__top' }, name, cost, chip, since, role), task, activity),
     dot,
   );
   row.dataset.id = agent.id;
   row.addEventListener('click', () => onPick(row.dataset.id!));
-  refs.set(row, { avatar, name, chip, role, dot, activity, task, since, size });
+  refs.set(row, { avatar, name, cost, chip, role, dot, activity, task, since, size });
   return row;
 }
 
@@ -77,14 +81,22 @@ export function updateAgentRow(
   updateAvatar(r.avatar, agent, r.size);
   setStyleVar(row, '--acc', account?.color ?? '#8b98b3');
   setText(r.name, agent.name);
+  const costUSD = agent.stats.costUSD;
+  const showCost = typeof costUSD === 'number' && Number.isFinite(costUSD) && costUSD > 0;
+  const costLabel = showCost ? formatUSD(costUSD) : '';
+  const costText = showCost ? `≈ ${costLabel}` : '';
+  setText(r.cost, costText);
+  setTitle(r.cost, showCost ? tr('Custo estimado da sessão: {0}', [costLabel]) : '');
+  setHidden(r.cost, !showCost);
   updateAccountChip(r.chip, account, agent.account, agent.provider);
   updateRoleBadge(r.role, agent);
   const title = agent.title?.trim() ?? '';
   setText(r.task, title);
   setTitle(r.task, title);
   setHidden(r.task, !title);
+  const background = localAgentBackgroundRunning(agent, agents);
   // Agente principal ocioso há 1 min ou mais: o tempo aparece no lugar do "Principal".
-  const idleFor = agent.kind === 'main' && agent.status === 'idle' && agent.statusSince ? now - agent.statusSince : 0;
+  const idleFor = !background && agent.kind === 'main' && agent.status === 'idle' && agent.statusSince ? now - agent.statusSince : 0;
   const showIdle = idleFor >= 60_000;
   setText(r.since, showIdle ? tr('ocioso {0}', [formatDuration(idleFor)]) : '');
   setTitle(r.since, showIdle ? tr('Ocioso há {0}', [formatDuration(idleFor)]) : '');
@@ -92,7 +104,7 @@ export function updateAgentRow(
   setHidden(r.role, showIdle);
   // Esperando um shell (ou parado num comando longo): ampulheta no ponto e o cronômetro na linha de atividade.
   const wait = shellWaitIn(agent, agents, now);
-  const status = wait ? 'shell' : agent.status;
+  const status = wait ? 'shell' : background ? 'working' : agent.status;
   updateStatusDot(r.dot, status);
   // Turno terminado com uma pergunta esperando resposta: a linha mostra a pergunta, não o último passo dele.
   const asking = wait ? undefined : replyActivity(agent);
@@ -106,6 +118,6 @@ export function updateAgentRow(
   setAttr(
     row,
     'aria-label',
-    `${agent.name}, ${agent.kind === 'main' ? tr('agente principal') : tr('subagente {0}', [agent.role])}, ${account?.name ?? agent.account}${agent.provider === 'codex' ? ' (Codex)' : ''}, ${statusLabel(status)}${doing ? `: ${doing}` : ''}`,
+    `${agent.name}, ${agent.kind === 'main' ? tr('agente principal') : tr('subagente {0}', [agent.role])}, ${account?.name ?? agent.account}${agent.provider === 'codex' ? ' (Codex)' : ''}, ${statusLabel(status)}${showCost ? `, ${tr('custo estimado {0}', [costLabel])}` : ''}${doing ? `: ${doing}` : ''}`,
   );
 }

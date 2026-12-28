@@ -6,6 +6,9 @@ import { roomTheme } from '../art';
 import { createAvatarPlaceholder, updateAvatar } from './avatar';
 import { CharacterEditor } from './character-editor';
 import { MessageComposer } from './composer';
+import { OpencodeChat } from './opencode-chat';
+import { getCodexPrefs, setCodexPrefs } from './codex-prefs';
+import { friendlyModelLabel, normalizeCodexModels, realCodexModelId, resolveCodexSelection, resolveModelEffort } from '../../../shared/model-normalize';
 import type { UiComponent, UiContext } from './context';
 import { copyText, h, iconButton, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import {
@@ -209,6 +212,8 @@ class AgentView {
   /** "Dispensar": tira o personagem do escritório desta página (a sessão continua aberta). */
   private dismissBtn: HTMLButtonElement;
   private termBtn: HTMLButtonElement;
+  /** Abre a conversa deste agente na tela Conversas. */
+  private hubBtn: HTMLButtonElement;
   private termLabel: HTMLElement;
   /** Por que o terminal não abre: no celular não há hover para ler o title, então o toque mostra o motivo aqui. */
   private termWhy: HTMLElement;
@@ -236,8 +241,20 @@ class AgentView {
   private actTime: HTMLElement;
   private actDetails: HTMLDetailsElement;
   private actDetail: HTMLElement;
-  /** Mandar mensagem ao agente principal pelo Habblaud (plugin habblaud-mensagens). */
+  /** Mandar mensagem ao agente principal pelo FX Intelligence (plugin fx-intelligence-mensagens). */
   private composer: MessageComposer;
+  /** Conversa direta com uma sessão OpenCode local (prompt + modelo pelo catálogo do OpenCode). */
+  private opencodeChat: OpencodeChat;
+  /** Escolha do motor da conversa neste projeto: OpenCode ou Codex. */
+  private engineBar: HTMLElement;
+  private engineBusy = false;
+  /** Modelo e nível do Codex local (mesma preferência da tela Conversas). */
+  private codexCtl: HTMLElement;
+  private codexModelSel: HTMLSelectElement;
+  private codexEffortSel: HTMLSelectElement;
+  private codexModelsCache: Array<{ id: string; name: string; defaultEffort?: string; efforts: string[] }> | null = null;
+  private codexSessionId: string | null = null;
+  private codexAgentModel: string | undefined;
   private msgSec: ReturnType<typeof section>;
   /** Pergunta de fim de turno com os botões de resposta (ui/reply.ts), acima da caixa de mensagem. */
   private reply: ReplyCard;
@@ -330,10 +347,26 @@ class AgentView {
     );
 
     this.termWhy = h('p', { class: 'ui-term-cta__why', hidden: true, attrs: { role: 'status' } });
+    this.hubBtn = h(
+      'button',
+      {
+        class: 'ui-btn ui-term-cta',
+        type: 'button',
+        title: tr('Abrir esta conversa na tela Conversas'),
+        on: {
+          click: () => {
+            if (!this.id) return;
+            window.dispatchEvent(new CustomEvent('hub:open-agent', { detail: { agentId: this.id } }));
+          },
+        },
+      },
+      h('span', { class: 'ui-term-cta__label', text: tr('Abrir em Conversas') }),
+      h('span', { class: 'ui-term-cta__ro', text: '→', attrs: { 'aria-hidden': 'true' } }),
+    );
 
     this.alertText = h('p', { class: 'ui-alert__text' });
     this.alertQuestions = h('div', { class: 'ui-ask', hidden: true });
-    this.alertAnswerHint = h('p', { class: 'ui-ask__answer-hint', hidden: true, text: tr('Com o plugin habblaud-permissoes (npm run mod:install), dá para responder as perguntas por aqui.') });
+    this.alertAnswerHint = h('p', { class: 'ui-ask__answer-hint', hidden: true, text: tr('Com o plugin fx-intelligence-permissoes (npm run mod:install), dá para responder as perguntas por aqui.') });
     const alertIcon = h('span', { class: 'ui-alert__icon', attrs: { 'aria-hidden': 'true' } });
     alertIcon.innerHTML = ICONS.hand;
     this.alert = h(
@@ -366,8 +399,16 @@ class AgentView {
     this.actDetails = h('details', { class: 'ui-now__details' }, h('summary', { text: tr('Detalhes') }), this.actDetail);
     const nowSec = section(tr('Agora'), h('div', { class: 'ui-now' }, this.actIcon, h('div', { class: 'ui-now__body' }, this.actText, this.actTime)), this.actDetails);
     this.composer = new MessageComposer(ctx, 'drawer');
+    this.opencodeChat = new OpencodeChat();
+    this.engineBar = h('div', { class: 'ui-engine', hidden: true });
+    this.codexCtl = h('div', { class: 'ui-codex-model', hidden: true });
+    this.codexModelSel = h('select', { class: 'ui-hub__model', attrs: { 'aria-label': tr('Modelo do Codex') } }) as HTMLSelectElement;
+    this.codexEffortSel = h('select', { class: 'ui-hub__model ui-hub__effort', attrs: { 'aria-label': tr('Nível de raciocínio') } }) as HTMLSelectElement;
+    this.codexCtl.append(h('span', { class: 'ui-hub__chip', text: 'Codex' }), this.codexModelSel, this.codexEffortSel);
+    this.codexModelSel.addEventListener('change', () => this.saveCodexPrefs());
+    this.codexEffortSel.addEventListener('change', () => this.saveCodexPrefs());
     this.reply = new ReplyCard(() => ctx.invalidate(), this.composer, 'drawer');
-    this.msgSec = section(tr('Mandar mensagem'), this.reply.el, this.composer.el);
+    this.msgSec = section(tr('Mandar mensagem'), this.engineBar, this.codexCtl, this.reply.el, this.opencodeChat.el, this.composer.el);
     // No celular a caixa fica presa no rodapé da gaveta enquanto a conversa rola (styles.css, .ui-sec--msg).
     this.msgSec.el.classList.add('ui-sec--msg');
     this.social = new SocialSection(ctx);
@@ -430,6 +471,7 @@ class AgentView {
       this.title,
       this.gone,
       statusRow,
+      this.hubBtn,
       this.termBtn,
       this.termWhy,
       this.alert,
@@ -528,6 +570,29 @@ class AgentView {
     else this.terminal.toggle(this.id, this.termBtn);
   }
 
+  private async openCodex(directory: string): Promise<void> {
+    if (this.engineBusy) return;
+    this.engineBusy = true;
+    const project = directory.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || directory;
+    this.ctx.announce(tr('Abrindo o Codex em {0}…', [project]));
+    try {
+      const res = await fetch('/api/codex/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ directory }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || data.ok === false) throw new Error(data.error ?? `HTTP ${res.status}`);
+      this.ctx.announce(tr('Codex aberto em {0}. A sessão aparece no escritório em instantes.', [project]));
+      setTimeout(() => this.ctx.invalidate(), 1_200);
+      setTimeout(() => this.ctx.invalidate(), 4_000);
+    } catch (error) {
+      this.ctx.announce(error instanceof Error ? error.message : tr('Não foi possível abrir o Codex.'));
+    } finally {
+      this.engineBusy = false;
+    }
+  }
+
   private showTimeline(n: number): void {
     this.timelineShown = Math.max(TIMELINE_STEP, n);
     this.ctx.invalidate();
@@ -587,6 +652,7 @@ class AgentView {
     this.followBtn.classList.toggle('is-on', following);
     // Dispensar: só um principal que esteja no escritório (o subagente vai junto com o principal dele).
     setHidden(this.dismissBtn, !live || !canDismiss(a, this.ctx.dismissed));
+    setHidden(this.hubBtn, !live || a.kind !== 'main' || this.ctx.store.mock || this.ctx.store.replaying);
     this.renderTerminalButton(!!live);
 
     // Alerta.
@@ -617,7 +683,7 @@ class AgentView {
       this.alertAnswerHint,
       hidden > 0
         ? tr('Esta pergunta só se responde no terminal: são {0} perguntas e o escritório mostra {1}.', [hidden + shown, shown])
-        : tr('Com o plugin habblaud-permissoes (npm run mod:install), dá para responder as perguntas por aqui.'),
+        : tr('Com o plugin fx-intelligence-permissoes (npm run mod:install), dá para responder as perguntas por aqui.'),
     );
     setHidden(this.alertAnswerHint, !answerable && !(hidden > 0 && !this.perm.visible));
 
@@ -650,8 +716,49 @@ class AgentView {
     setHidden(this.actDetails, !detail);
     setText(this.actDetail, detail);
 
-    // Mandar mensagem: só para principais presentes (com o recurso ligado e a página local; sem o plugin, a dica).
-    setHidden(this.msgSec.el, this.composer.render(live, this.id) === 'off');
+    // Motor da conversa: OpenCode (API/modelos) ou Codex (Plus, fora do OpenCode).
+    const isOc = provider === 'opencode';
+    const isCx = provider === 'codex';
+    if (isOc || isCx) {
+      const peers = (this.ctx.store.snapshot?.agents ?? []).filter((x) => x.kind === 'main' && x.roomId === a.roomId && x.status !== 'offline' && x.id !== a.id);
+      const codexPeer = peers.find((x) => x.provider === 'codex');
+      const opencodePeer = peers.find((x) => x.provider === 'opencode');
+      const canOpenCodex = isOc && !codexPeer && access().local && !!room?.path;
+      const ocBtn = h('button', {
+        class: `ui-engine__btn${isOc ? ' is-on' : ''}`,
+        type: 'button',
+        text: 'OpenCode',
+        attrs: { 'aria-pressed': String(isOc), title: tr('Conversar pela API local do OpenCode, com modelos gratuitos ou pagos linkados.') },
+        on: { click: () => { if (opencodePeer) this.ctx.select({ type: 'agent', id: opencodePeer.id }, { focus: true }); } },
+      }) as HTMLButtonElement;
+      ocBtn.disabled = !isOc && !opencodePeer;
+      const cxBtn = h('button', {
+        class: `ui-engine__btn${isCx ? ' is-on' : ''}`,
+        type: 'button',
+        text: codexPeer ? 'Codex' : (canOpenCodex ? tr('Abrir Codex') : 'Codex'),
+        attrs: { 'aria-pressed': String(isCx), title: tr('Usar o seu Codex/Plus, fora do OpenCode.') },
+        on: {
+          click: () => {
+            if (codexPeer) this.ctx.select({ type: 'agent', id: codexPeer.id }, { focus: true });
+            else if (canOpenCodex && room?.path) void this.openCodex(room.path);
+          },
+        },
+      }) as HTMLButtonElement;
+      cxBtn.disabled = !isCx && !codexPeer && !canOpenCodex;
+      this.engineBar.replaceChildren(h('span', { class: 'ui-engine__label', text: tr('MOTOR') }), ocBtn, cxBtn);
+      setHidden(this.engineBar, false);
+    } else {
+      setHidden(this.engineBar, true);
+    }
+    // Codex local: modelo e nível no mesmo lugar da conversa (vale na próxima mensagem).
+    this.renderCodexPicker(live && provider === 'codex' && a.kind === 'main' && !!a.sessionId ? a : undefined);
+
+    // Mandar mensagem: OpenCode local usa a conversa direta (prompt + modelo); os demais usam o plugin.
+    const composerMode = this.composer.render(live, this.id);
+    const opencodeReady = this.opencodeChat.render(live ? a : undefined);
+    setHidden(this.opencodeChat.el, !opencodeReady);
+    setHidden(this.composer.el, opencodeReady);
+    setHidden(this.msgSec.el, !opencodeReady && composerMode === 'off');
     // Depois da caixa: os botões só valem quando ela está pronta para mandar.
     this.reply.render(live ? a : undefined);
 
@@ -755,19 +862,76 @@ class AgentView {
           ? this.ctx.store.replaying
             ? tr('Sem terminal no timelapse: a conversa é a de agora, não a do momento reproduzido.')
             : this.ctx.store.snapshot?.meta.terminal && access().remote
-              ? tr('O terminal não está liberado no acesso remoto (HABBLAUD_REMOTE_ALLOW).')
+              ? tr('O terminal não está liberado no acesso remoto (FX_REMOTE_ALLOW).')
               : TERMINAL_UNAVAILABLE_HINT
           : !live
             ? tr('O agente já saiu do escritório.')
             : kind === 'ao vivo'
               ? tr('Ver a conversa desta sessão como no {0}, ao vivo{1} (T)', [
-                  provider === 'codex' ? 'Codex' : tr('terminal do Claude Code'),
+                  provider === 'codex' ? 'Codex' : provider === 'opencode' ? 'OpenCode' : tr('terminal do Claude Code'),
                   this.pty.enabled && ptyControllable(this.last) ? tr('; "Assumir daqui" continua nela aqui') : '',
                 ])
               : kind === 'interativo'
-                ? tr('Abrir o terminal desta sessão, que roda aqui no Habblaud (T)')
+                ? tr('Abrir o terminal desta sessão, que roda aqui no FX Intelligence (T)')
                 : tr('Abrir o terminal: a sessão roda em outro terminal; dá para assumir daqui (T)'),
     );
+  }
+
+  private renderCodexPicker(agent: AgentInfo | undefined): void {
+    setHidden(this.codexCtl, !agent);
+    if (!agent?.sessionId) {
+      this.codexSessionId = null;
+      return;
+    }
+    this.codexSessionId = agent.sessionId;
+    this.codexAgentModel = agent.model;
+    if (this.codexModelsCache) {
+      this.fillCodexPicker();
+      return;
+    }
+    void fetch('/api/codex/models', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() as Promise<{ models?: unknown[] }> : { models: [] }))
+      .then((body) => {
+        this.codexModelsCache = normalizeCodexModels(body.models ?? []);
+        this.fillCodexPicker();
+      })
+      .catch(() => {
+        this.codexModelSel.replaceChildren(new Option(tr('Cat?logo do Codex indispon?vel'), ''));
+      });
+  }
+
+  private fillCodexPicker(): void {
+    const list = this.codexModelsCache ?? [];
+    const prefs = getCodexPrefs(this.codexSessionId ?? undefined);
+    const first = list[0];
+    this.codexModelSel.replaceChildren(new Option(first ? `${tr('Padr?o do Codex')} (${first.name}${first.defaultEffort ? ` ? ${first.defaultEffort}` : ''})` : tr('Padr?o do Codex'), ''));
+    for (const item of list) this.codexModelSel.append(new Option(`${item.name} ? ${item.id}`, item.id));
+    const wanted = realCodexModelId(prefs?.model ?? this.codexAgentModel);
+    this.codexModelSel.value = wanted && list.some((item) => item.id === wanted) ? wanted : '';
+    this.fillCodexEfforts(prefs?.effort);
+    this.codexModelSel.disabled = !list.length;
+  }
+
+  private fillCodexEfforts(selected?: string): void {
+    const list = this.codexModelsCache ?? [];
+    const found = list.find((item) => item.id === realCodexModelId(this.codexModelSel.value)) ?? list[0];
+    const levels = found?.efforts ?? [];
+    const hint: Record<string, string> = { minimal: tr('m?nimo'), low: tr('mais econ?mico'), medium: tr('equilibrado'), high: tr('mais racioc?nio'), xhigh: tr('extra alto'), max: tr('m?ximo'), ultra: tr('ultra') };
+    this.codexEffortSel.replaceChildren(new Option(tr('N?vel padr?o'), ''));
+    for (const level of levels) this.codexEffortSel.append(new Option(`${level} ? ${hint[level] ?? level}`, level));
+    this.codexEffortSel.value = resolveModelEffort(found, selected);
+    this.codexEffortSel.disabled = !levels.length;
+  }
+
+  private saveCodexPrefs(): void {
+    if (!this.codexSessionId) return;
+    const selection = resolveCodexSelection(this.codexModelsCache ?? [], this.codexModelSel.value, this.codexEffortSel.value);
+    const modelId = selection?.modelID ?? realCodexModelId(this.codexModelSel.value);
+    const level = selection?.effort ?? this.codexEffortSel.value;
+    setCodexPrefs(this.codexSessionId, { ...(modelId ? { model: modelId } : {}), ...(level ? { effort: level } : {}) });
+    if (modelId && [...this.codexModelSel.options].some((option) => option.value === modelId)) this.codexModelSel.value = modelId;
+    this.fillCodexEfforts(level);
+    this.ctx.announce(tr('Codex: {0}{1}. Vale na pr?xima mensagem.', [modelId ? friendlyModelLabel(modelId) : tr('padr?o'), level ? ` ? ${level}` : '']));
   }
 
   private renderStats(a: AgentInfo, now: number): void {
@@ -857,6 +1021,7 @@ class RoomView {
   private feed: KeyedList<FeedItem>;
   private feedSec: ReturnType<typeof section>;
   private newBtn: HTMLButtonElement;
+  private shellBtn: HTMLButtonElement;
   private newMsg: HTMLElement;
 
   constructor(
@@ -865,6 +1030,7 @@ class RoomView {
   ) {
     favorites.subscribe(() => this.render());
     this.newBtn = h('button', { class: 'ui-btn', type: 'button', text: tr('Nova sessão'), title: tr('Abre um Claude Code novo nesta pasta, num terminal interativo'), on: { click: () => this.newSession() } });
+    this.shellBtn = h('button', { class: 'ui-btn', type: 'button', text: tr('Terminal na pasta'), title: tr('Abre um shell nesta pasta (PowerShell), num terminal interativo'), on: { click: () => this.newShell() } });
     this.newMsg = h('p', { class: 'ui-actions__msg is-error', role: 'status', hidden: true });
     this.swatch = h('span', { class: 'ui-room-hero__swatch', attrs: { 'aria-hidden': 'true' } });
     this.name = h('h2', { class: 'ui-hero__name' });
@@ -929,7 +1095,7 @@ class RoomView {
         h('div', { class: 'ui-hero__text' }, h('div', { class: 'ui-room-hero__title' }, this.name, this.renameBtn), h('span', { class: 'ui-copy-row' }, this.path, copyButton(() => this.last?.path ?? '', tr('Copiar caminho')))),
       ),
       this.gone,
-      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, centerBtn)),
+      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, this.shellBtn, centerBtn)),
       this.newMsg,
       this.agentsSec.el,
       this.tasksSec.el,
@@ -949,6 +1115,17 @@ class RoomView {
     const account = (this.ctx.store.snapshot?.agents ?? []).find((a) => a.roomId === r.id && ptyControllable(a))?.account;
     setHidden(this.newMsg, true);
     this.pty.newSession(r.path, account).catch((err: Error) => {
+      setText(this.newMsg, tr('Não deu: {0}', [err.message]));
+      setHidden(this.newMsg, false);
+    });
+  }
+
+  /** Shell do sistema na pasta da sala (serve para Codex, OpenCode ou qualquer comando). */
+  private newShell(): void {
+    const r = this.last;
+    if (!r) return;
+    setHidden(this.newMsg, true);
+    this.pty.newShell(r.path).catch((err: Error) => {
       setText(this.newMsg, tr('Não deu: {0}', [err.message]));
       setHidden(this.newMsg, false);
     });
@@ -978,7 +1155,9 @@ class RoomView {
     }
     setHidden(this.gone, !!live);
     setHidden(this.renameBtn, !live || !canRenameRoom(this.ctx, r.id));
-    setHidden(this.newBtn, !this.pty.enabled);
+    const claudeOn = (this.ctx.store.snapshot?.meta.sources ?? []).some((s) => (s.provider ?? 'claude') === 'claude');
+    setHidden(this.newBtn, !this.pty.enabled || !claudeOn);
+    setHidden(this.shellBtn, !this.pty.enabled);
 
     const snap = this.ctx.store.snapshot;
     const agents = (snap?.agents ?? []).filter((a) => a.roomId === r.id);
@@ -1031,7 +1210,7 @@ export class Drawer implements UiComponent {
       this.body,
     );
     // Arrastar pela barra solta a gaveta: flutuante, ela não cobre mais a lateral do escritório.
-    this.movable = new Movable(this.el, bar, { key: 'habblaud.move.drawer', enabled: () => !ctx.isNarrow(), onChange: () => this.onLayoutChange?.() });
+    this.movable = new Movable(this.el, bar, { key: 'fx-intelligence.move.drawer', enabled: () => !ctx.isNarrow(), onChange: () => this.onLayoutChange?.() });
     this.el.inert = true;
   }
 

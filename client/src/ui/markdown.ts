@@ -427,6 +427,41 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLEle
   return node;
 }
 
+/** Palavras-chave que ganham cor no bloco de código (estilo VS Code Dark+). */
+const CODE_KEYWORDS = [
+  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'try', 'catch', 'finally',
+  'throw', 'new', 'class', 'extends', 'import', 'from', 'export', 'default', 'async', 'await', 'type',
+  'interface', 'public', 'private', 'protected', 'readonly', 'static', 'enum', 'switch', 'case', 'break',
+  'continue', 'do', 'until', 'in', 'of', 'not', 'and', 'or', 'is', 'def', 'elif', 'except', 'with', 'as',
+  'pass', 'raise', 'lambda', 'yield', 'global', 'nonlocal', 'None', 'True', 'False', 'null', 'undefined',
+  'true', 'false', 'param', 'foreach', 'begin', 'process', 'end', 'using', 'namespace', 'void', 'int',
+  'string', 'bool', 'float', 'double', 'object', 'self', 'this', 'super', 'require', 'module', 'exports',
+];
+
+/** Monta o bloco de código com realce leve de comentários, strings, números, variáveis e palavras-chave. */
+function appendCode(pre: HTMLElement, text: string, lang: string): void {
+  const l = lang.toLowerCase();
+  const hash = /^(ps1|powershell|pwsh|py|python|sh|bash|shell|zsh|yaml|yml|ini|conf|toml|rb|r)$/.test(l);
+  const slash = /^(js|jsx|ts|tsx|json|css|scss|less|java|c|cpp|cs|go|rust|rs|php)$/.test(l);
+  const comment = hash ? '#[^\\n]*' : slash ? '\\/\\/[^\\n]*' : '(?:#[^\\n]*|\\/\\/[^\\n]*)';
+  const re = new RegExp(
+    `(${comment})|(\\/\\*[\\s\\S]*?\\*\\/)|("(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\.)*\`)|(\\b\\d+(?:\\.\\d+)?\\b)|(\\$[A-Za-z_]\\w*)|(\\b(?:${CODE_KEYWORDS.join('|')})\\b)`,
+    'g',
+  );
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index > last) pre.append(document.createTextNode(text.slice(last, m.index)));
+    const cls = m[1] || m[2] ? 'ui-md__tok-com' : m[3] ? 'ui-md__tok-str' : m[4] ? 'ui-md__tok-num' : m[5] ? 'ui-md__tok-var' : 'ui-md__tok-key';
+    const span = document.createElement('span');
+    span.className = cls;
+    span.textContent = m[0];
+    pre.append(span);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) pre.append(document.createTextNode(text.slice(last)));
+}
+
 /** Monta o markdown como nós de DOM (só textContent: seguro para texto vindo do transcript). */
 export function renderMarkdown(src: string): DocumentFragment {
   const frag = document.createDocumentFragment();
@@ -452,7 +487,7 @@ export function renderMarkdown(src: string): DocumentFragment {
           box.append(lang);
         }
         const pre = el('pre', 'ui-md__pre');
-        pre.textContent = b.text;
+        appendCode(pre, b.text, b.lang);
         box.append(pre);
         frag.append(box);
         break;

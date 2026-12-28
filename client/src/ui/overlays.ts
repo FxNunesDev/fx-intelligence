@@ -2,6 +2,7 @@
 import type { UiComponent, UiContext } from './context';
 import { h, prefersReducedMotion, setHidden, setText } from './dom';
 import { FALLBACK_MARK } from './icons';
+import { hasFxPresence } from './fx-presence';
 import { emptyOfficeHint } from './provider';
 import { wordmark } from './widgets';
 import { tr } from '../../../shared/i18n';
@@ -50,8 +51,8 @@ export class Splash implements UiComponent {
     }
     const waited = performance.now() - this.startedAt;
     let text = tr('Conectando ao escritório…');
-    if (waited > DISCONNECTED_BANNER_MS) text = tr('O servidor do Habblaud não responde. Confira se ele está rodando (npm run dev ou npm start); seguimos tentando.');
-    else if (store.connection === 'closed') text = tr('Não foi possível conectar ao servidor do Habblaud. Tentando de novo…');
+    if (waited > DISCONNECTED_BANNER_MS) text = tr('O servidor do FX Intelligence não responde. Confira se ele está rodando (npm run dev ou npm start); seguimos tentando.');
+    else if (store.connection === 'closed') text = tr('Não foi possível conectar ao servidor do FX Intelligence. Tentando de novo…');
     setText(this.text, text);
     // Reavalia o texto mesmo sem eventos novos.
     this.tick ??= setTimeout(() => {
@@ -67,7 +68,7 @@ export function officeIsEmpty(ctx: UiContext): boolean {
   const snap = store.snapshot;
   const connected = store.connection === 'open' || store.connection === 'mock';
   // No timelapse, um momento sem ninguém não é "abra o Claude Code (ou o Codex)".
-  return connected && !store.replaying && !!snap && snap.agents.length === 0 && snap.rooms.length === 0;
+  return connected && !store.replaying && !!snap && snap.agents.length === 0 && snap.rooms.length === 0 && !hasFxPresence();
 }
 
 export class EmptyState implements UiComponent {
@@ -174,8 +175,8 @@ export class ConnectionBanner implements UiComponent {
     setText(
       this.text,
       store.snapshot
-        ? tr('Sem conexão com o servidor do Habblaud há algum tempo. O escritório mostra o último estado conhecido.')
-        : tr('O servidor do Habblaud não responde. Confira se ele está rodando (npm run dev ou npm start).'),
+        ? tr('Sem conexão com o servidor do FX Intelligence há algum tempo. O escritório mostra o último estado conhecido.')
+        : tr('O servidor do FX Intelligence não responde. Confira se ele está rodando (npm run dev ou npm start).'),
     );
     const next = store.nextRetryAt;
     const secs = next === null ? 0 : Math.max(1, Math.ceil((next - Date.now()) / 1000));

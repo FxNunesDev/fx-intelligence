@@ -13,7 +13,7 @@ const STATUS_HELP: [AgentStatus, string][] = [
   ['working', tr('Na mesa, digitando: está processando um pedido.')],
   ['waiting', tr('Mão levantada: espera uma resposta sua no terminal (permissão, pergunta ou escolha).')],
   ['shell', tr('Ampulheta sobre a cabeça: terminou o turno e fica na mesa esperando um shell terminar.')],
-  ['idle', tr('Terminou o turno e circula pelo escritório até a próxima instrução.')],
+  ['idle', tr('Terminou o turno e sai da cena até a próxima instrução; a sala continua montada e ele volta sentado à cadeira quando chamado para trabalhar.')],
   ['done', tr('Subagente que concluiu: entrega o resultado e vai embora.')],
   ['offline', tr('A sessão foi fechada: o personagem vai até o elevador e sai.')],
 ];
@@ -61,9 +61,9 @@ const CODEX_HELP: string[] = [
   tr('Cada projeto aberto no Codex (no terminal ou no app) vira uma sala: a mesma do Claude Code naquela pasta, e os dois dividem a sala.'),
   tr('Os agentes do Codex têm o chip da conta vazado (só a borda na cor da conta) e o selo CODEX na etiqueta e nos detalhes.'),
   tr('{0} Sem os hooks, o escritório lê os arquivos de sessão do Codex: cada passo aparece quando termina.', [CODEX_LIVE_HINT]),
-  tr('Aprovar pelo escritório no `codex` do terminal (ligado ao daemon, o servidor em segundo plano da CLI), com o Habblaud no modo Node e o terminal do Habblaud ligado: o pedido aparece aqui e no terminal ao mesmo tempo, sem prazo, e vale a primeira resposta, daqui ou de lá. Há “Aprovar nesta sessão” (quando o Codex oferece), e recusar não pede motivo.'),
-  tr('Aprovar pelo escritório nos demais casos (app, VS Code, CLI fora do daemon ou Habblaud no Docker), pelo hook: o pedido espera aqui por até 25 s (o padrão) e depois segue no terminal; recusar pede um motivo, e não há “não perguntar de novo”. Em nenhum dos dois há “interromper”.'),
-  tr('Mensagens: entram na fila da sessão e viram o próximo prompt quando o Codex terminar o que está fazendo (até ~10 s). Com o Habblaud no Docker, deixe `npm run codex:bridge` rodando; no modo Node funciona sozinho.'),
+  tr('Aprovar pelo escritório no `codex` do terminal (ligado ao daemon, o servidor em segundo plano da CLI), com o FX Intelligence no modo Node e o terminal do FX Intelligence ligado: o pedido aparece aqui e no terminal ao mesmo tempo, sem prazo, e vale a primeira resposta, daqui ou de lá. Há “Aprovar nesta sessão” (quando o Codex oferece), e recusar não pede motivo.'),
+  tr('Aprovar pelo escritório nos demais casos (app, VS Code, CLI fora do daemon ou FX Intelligence no Docker), pelo hook: o pedido espera aqui por até 25 s (o padrão) e depois segue no terminal; recusar pede um motivo, e não há “não perguntar de novo”. Em nenhum dos dois há “interromper”.'),
+  tr('Mensagens: entram na fila da sessão e viram o próximo prompt quando o Codex terminar o que está fazendo (até ~10 s). Com o FX Intelligence no Docker, deixe `npm run codex:bridge` rodando; no modo Node funciona sozinho.'),
   tr('Perguntas do Codex são respondidas no próprio Codex.'),
   tr('Uso: vem dos arquivos de sessão do Codex, sem instalar nada, e só se renova enquanto alguma sessão roda (por isso o cartão mostra a idade, ex.: “há 12 min”). O cartão mostra só os medidores que o plano tem (num plano só semanal, só a semana). “sem cota” quer dizer sem cota nem créditos para usar agora.'),
   tr('Meu dia: o Codex conta tokens, mas não grava custo.'),
@@ -78,7 +78,7 @@ const SHELL_END_HELP: [string, string][] = [
 const INTRO =
   tr('Cada projeto aberto no Claude Code ou no Codex vira uma sala (os dois no mesmo projeto dividem a sala), e cada sessão aberta é um personagem com nome próprio. ') +
   tr('Subagentes chegam como colegas novos, trabalham na mesma sala e vão embora quando terminam. ') +
-  tr('Quando a última sessão de uma sala é fechada, quem sai apaga a luz e a sala é desmontada.');
+  tr('Quando a última sessão de uma sala para de trabalhar, quem sai apaga a luz; a sala continua montada e vazia até alguém voltar. Só agentes trabalhando (ou esperando você/shell) ficam na cena.');
 
 const SHORTCUTS: [string[], string][] = [
   [['/'], tr('Buscar agente, projeto ou conta')],
@@ -148,7 +148,16 @@ export class HelpDialog {
               text: tr('Nos detalhes de um agente, “Abrir terminal” mostra a conversa da sessão como no Claude Code (ou no Codex), ao vivo (precisa do acesso local, bind 127.0.0.1).'),
             }),
             h('li', {
-              text: tr('Com o plugin habblaud-mensagens (npm run mod:install), dá para mandar mensagens ao agente principal pelos detalhes dele ou pela caixa no rodapé do terminal: o texto entra na sessão como se você o tivesse digitado. Enter manda, Shift+Enter quebra a linha.'),
+              text: tr('Com o plugin fx-intelligence-mensagens (npm run mod:install), dá para mandar mensagens ao agente principal pelos detalhes dele ou pela caixa no rodapé do terminal: o texto entra na sessão como se você o tivesse digitado. Enter manda, Shift+Enter quebra a linha.'),
+            }),
+            h('li', {
+              text: tr('Nas sessões OpenCode, os detalhes trazem uma conversa direta e o seletor de modelo do próprio catálogo do OpenCode. Modelos com custo zero aplicam na hora; modelos pagos pedem autorização explícita nesta sessão; preço desconhecido fica bloqueado.'),
+            }),
+            h('li', {
+              text: tr('No OpenCode, o escritório também mostra pedidos de permissão (Aprovar/Recusar), espera de shell, eventos do GitHub, terminal e histórico de 7 dias; só sessões trabalhando ficam na cena e as salas continuam montadas quando ficam vazias.'),
+            }),
+            h('li', {
+              text: tr('Na gaveta, o seletor MOTOR alterna entre OpenCode e Codex no mesmo projeto. "Abrir Codex" inicia o Codex no projeto neste computador; a conversa segue pelo Codex/Plus, fora do OpenCode.'),
             }),
             h('li', {
               text: tr('“Dispensar”, nos detalhes de um agente, tira o personagem do escritório quando você não vai mais mexer naquela sessão (a sessão continua aberta no Claude Code). Ele volta sozinho se ela fizer algo novo, e “Trazer de volta”, no fim da lista lateral, traz todos de uma vez. Vale só para esta página.'),
@@ -157,7 +166,7 @@ export class HelpDialog {
               text: tr('No terminal: busca (lupa ou Ctrl/⌘+F), filtro “Tudo / Só prompts / Sem ferramentas” e um botão de copiar em cada entrada. O relógio da barra superior abre o histórico das sessões dos últimos 7 dias, inclusive as já encerradas.'),
             }),
             h('li', {
-              text: tr('Com o mod do Habblaud instalado (npm run mod:install, que inclui o plugin de permissões), quem “pede permissão” mostra nos detalhes o comando ou a edição e os botões Aprovar, Recusar e Responder no terminal; quem faz uma pergunta mostra as opções (e um “Outro” para escrever) para responder por aqui. O diálogo continua no terminal: vale o que você responder primeiro.'),
+              text: tr('Com o mod do FX Intelligence instalado (npm run mod:install, que inclui o plugin de permissões), quem “pede permissão” mostra nos detalhes o comando ou a edição e os botões Aprovar, Recusar e Responder no terminal; quem faz uma pergunta mostra as opções (e um “Outro” para escrever) para responder por aqui. O diálogo continua no terminal: vale o que você responder primeiro.'),
             }),
           ),
           shortcuts,
@@ -236,7 +245,7 @@ export class HelpDialog {
         class: 'ui-help__lead',
         text:
           tr('O que os agentes fazem no GitHub (gh pr create/merge, git push, gh run watch, gh pr checks, gh release create e o MCP do GitHub) vira aviso, ') +
-          tr('entra no feed e anima a sala do projeto. Só o que acontece ao vivo: o que já estava nos transcripts quando o Habblaud abriu fica só no histórico.'),
+          tr('entra no feed e anima a sala do projeto. Só o que acontece ao vivo: o que já estava nos transcripts quando o FX Intelligence abriu fica só no histórico.'),
       }),
       h('ul', { class: 'ui-shell-legend' }, ...GITHUB_HELP.map(([e, t]) => item(e, t))),
     );
@@ -256,6 +265,7 @@ export class HelpDialog {
           text: tr('No topo, cada conta mostra o uso das janelas do plano. O ↻ indica quando cada limite reinicia (contagem regressiva se faltar menos de um dia). Verde abaixo de 50%, âmbar até 80% e vermelho a partir daí.'),
         }),
         h('li', { text: tr('Números antigos ficam acinzentados com a idade ao lado (ex.: “há 3 h”); uma janela que já reiniciou desde a leitura mostra “—” e “renovada”.') }),
+        h('li', { text: tr('O atalho DeepSeek API mostra o saldo da conta quando há chave configurada no OpenCode ou em DEEPSEEK_API_KEY.') }),
       ),
       h('p', { class: 'ui-help__lead', text: tr('Para ver o uso de uma conta (“sem dados de uso”), em ordem de preferência:') }),
       createUsageSetup(),

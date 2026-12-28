@@ -27,6 +27,13 @@ export class PtyPane {
   });
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private ro: ResizeObserver;
+  /** Busca na tela: texto procurado e ocorrências (linha absoluta no buffer). */
+  private searchQuery = '';
+  private matches: Array<{ row: number; col: number; len: number }> = [];
+  private matchIndex = -1;
+  /** Atalhos que precisam da janela (Ctrl+F busca, Ctrl+=/- fonte): o painel decide o que fazer. */
+  onSearch: () => void = () => undefined;
+  onZoomKey: (delta: number | 'reset') => void = () => undefined;
 
   /**
    * `onExit`: o pty terminou. `onLink`: a ligação caiu ou voltou ('lost' = o servidor não conhece mais o pty, por
@@ -42,21 +49,72 @@ export class PtyPane {
     this.term = new Terminal({
       cursorBlink: true,
       fontFamily: "'Cascadia Mono', Consolas, Menlo, monospace",
-      fontSize: 13,
+      fontSize: 14,
+      lineHeight: 1.2,
       scrollback: 5000,
-      theme: { background: '#0a0c12', foreground: '#d5dceb', cursor: '#ffb547', selectionBackground: '#3a4a6b' },
+      theme: {
+        background: '#282a36',
+        foreground: '#f8f8f2',
+        cursor: '#f8f8f2',
+        cursorAccent: '#282a36',
+        selectionBackground: '#44475a',
+        black: '#21222c',
+        red: '#ff5555',
+        green: '#50fa7b',
+        yellow: '#f1fa8c',
+        blue: '#bd93f9',
+        magenta: '#ff79c6',
+        cyan: '#8be9fd',
+        white: '#f8f8f2',
+        brightBlack: '#6272a4',
+        brightRed: '#ff6e6e',
+        brightGreen: '#69ff94',
+        brightYellow: '#ffffa5',
+        brightBlue: '#d6acff',
+        brightMagenta: '#ff92df',
+        brightCyan: '#a4ffff',
+        brightWhite: '#ffffff',
+      },
     });
     this.fit = new FitAddon();
     this.term.loadAddon(this.fit);
     this.term.open(this.el);
     // F6 tira o foco do terminal (todas as outras teclas, Tab e Esc inclusive, são do Claude Code).
     this.term.attachCustomKeyEventHandler((e) => {
-      if (e.key !== 'F6' || e.ctrlKey || e.metaKey || e.altKey) return true;
-      if (e.type === 'keydown') {
+      if (e.type !== 'keydown') return e.key !== 'F6';
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (!ctrl && e.key === 'F6') {
         e.preventDefault();
         this.onLeave();
+        return false;
       }
-      return false;
+      // Atalhos do terminal (os mesmos do Windows Terminal / VS Code).
+      if ((ctrl && e.shiftKey && (e.key === 'C' || e.key === 'c')) || (ctrl && e.key === 'Insert')) {
+        this.copySelection();
+        return false;
+      }
+      if ((ctrl && e.shiftKey && (e.key === 'V' || e.key === 'v')) || (!ctrl && e.shiftKey && e.key === 'Insert')) {
+        void this.pasteClipboard();
+        return false;
+      }
+      if (ctrl && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        this.onSearch();
+        return false;
+      }
+      if (ctrl && (e.key === '=' || e.key === '+')) {
+        this.onZoomKey(1);
+        return false;
+      }
+      if (ctrl && e.key === '-') {
+        this.onZoomKey(-1);
+        return false;
+      }
+      if (ctrl && e.key === '0') {
+        this.onZoomKey('reset');
+        return false;
+      }
+      return true;
     });
     this.term.onData((d) => this.send(d));
     this.term.onResize(({ cols, rows }) => this.scheduleResize(cols, rows));
@@ -93,7 +151,7 @@ export class PtyPane {
       } catch {
         // sem código
       }
-      this.term.write(`\r\n\x1b[2m[${code ? tr('Claude Code encerrado (código {0})', [code]) : tr('Claude Code encerrado')}]\x1b[0m\r\n`);
+      this.term.write(`\r\n\x1b[2m[${code ? tr('Sessão encerrada (código {0})', [code]) : tr('Sessão encerrada')}]\x1b[0m\r\n`);
       es.close();
       this.onExit();
     });
@@ -117,6 +175,101 @@ export class PtyPane {
 
   focus(): void {
     this.term.focus();
+  }
+
+  /** Aumenta/diminui a fonte (10..24) e devolve o tamanho novo. */
+  zoom(delta: number): number {
+    return this.setFontSize((this.term.options.fontSize ?? 14) + delta);
+  }
+
+  /** Define a fonte (10..24) e devolve o tamanho aplicado. */
+  setFontSize(size: number): number {
+    const next = Math.max(10, Math.min(24, Math.round(size)));
+    this.term.options.fontSize = next;
+    this.refit(true);
+    return next;
+  }
+
+  /** Copia a seleção (Ctrl+Shift+C); sem seleção, não faz nada. */
+  copySelection(): void {
+    const text = this.term.getSelection();
+    if (text) void navigator.clipboard?.writeText(text).catch(() => undefined);
+  }
+
+  /** Cola a área de transferência no pty (Ctrl+Shift+V). */
+  async pasteClipboard(): Promise<void> {
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (text) this.term.paste(text);
+    } catch {
+      // permissão negada: o usuário usa o menu do navegador
+    }
+  }
+
+  /**
+   * Procura `query` na tela (scrollback incluído). Devolve a posição da ocorrência atual (1-based) e o total.
+   * A ocorrência fica selecionada e centralizada, sem alterar nada do que o shell desenhou.
+   */
+  search(query: string, forward = true): { index: number; total: number } {
+    const q = query.toLocaleLowerCase();
+    if (!q) return this.clearSearch();
+    if (q !== this.searchQuery) {
+      this.searchQuery = q;
+      this.matches = [];
+      const buf = this.term.buffer.active;
+      for (let row = 0; row < buf.length; row++) {
+        const line = buf.getLine(row)?.translateToString(true) ?? '';
+        const hay = line.toLocaleLowerCase();
+        let at = hay.indexOf(q);
+        while (at !== -1) {
+          this.matches.push({ row, col: at, len: q.length });
+          at = hay.indexOf(q, at + q.length);
+        }
+      }
+      this.matchIndex = -1;
+    }
+    const total = this.matches.length;
+    if (!total) {
+      this.term.clearSelection();
+      return { index: 0, total: 0 };
+    }
+    this.matchIndex = forward
+      ? (this.matchIndex + 1) % total
+      : (this.matchIndex - 1 + total) % total;
+    const m = this.matches[this.matchIndex]!;
+    const top = Math.max(0, m.row - Math.floor(this.term.rows / 2));
+    this.term.scrollToLine(top);
+    const viewport = this.term.buffer.active.viewportY;
+    this.term.select(m.col, m.row - viewport, m.len);
+    return { index: this.matchIndex + 1, total };
+  }
+
+  /** Limpa a busca e a seleção. */
+  clearSearch(): { index: number; total: number } {
+    this.searchQuery = '';
+    this.matches = [];
+    this.matchIndex = -1;
+    this.term.clearSelection();
+    return { index: 0, total: 0 };
+  }
+
+  /** Copia toda a tela (scrollback incluído) e devolve o texto. */
+  copyAll(): string {
+    this.term.selectAll();
+    const text = this.term.getSelection();
+    this.term.clearSelection();
+    return text;
+  }
+
+  /** Envia texto como se tivesse sido colado no terminal (respeita o pty atual). */
+  pasteText(text: string): void {
+    this.term.paste(text);
+    this.term.focus();
+  }
+
+  /** Limpa a tela (Ctrl+L do shell não é necessário). */
+  clear(): void {
+    this.term.clear();
   }
 
   /** Reajusta colunas/linhas ao tamanho do elemento (`force` reenvia ao servidor mesmo sem mudança). */

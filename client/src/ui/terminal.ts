@@ -1,7 +1,7 @@
 // Terminal: janela flutuante sobre o escritório com a conversa de uma sessão (prompts, respostas, ferramentas e
 // resultados) no formato em que o Claude Code a mostra, ao vivo pelo stream SSE GET /api/agents/:id/terminal (`init`
 // substitui tudo; `append` acrescenta). O rodapé tem a caixa de mensagem (ui/composer.ts): com o plugin
-// habblaud-mensagens, o que você digita ali entra na sessão do agente principal como se fosse digitado no terminal.
+// fx-intelligence-mensagens, o que você digita ali entra na sessão do agente principal como se fosse digitado no terminal.
 // Também mostra as sessões do histórico (ui/history.ts), pelo mesmo protocolo em
 // GET /api/sessions/:conta/:sessionId/terminal: o cabeçalho traz projeto, título e data, e o rodapé, "Sessão encerrada às …".
 // Busca (Ctrl/⌘+F ou a lupa), filtro e o botão de copiar de cada entrada vêm de ui/termtools.ts.
@@ -65,7 +65,7 @@ const INPUT_PREVIEW_CHARS = 0;
 /** Prompt do usuário muito longo (texto colado): recolhido. */
 export const PROMPT_PREVIEW_LINES = 24;
 
-export const TERMINAL_UNAVAILABLE_HINT = tr('O terminal só fica disponível quando o Habblaud roda com acesso local (bind 127.0.0.1)');
+export const TERMINAL_UNAVAILABLE_HINT = tr('O terminal só fica disponível quando o FX Intelligence roda com acesso local (bind 127.0.0.1)');
 const OPEN_ERROR = tr('Não foi possível abrir o terminal. O recurso só funciona no acesso local, com o agente ainda aberto.');
 const SESSION_OPEN_ERROR = tr('Não foi possível abrir a sessão. O histórico só funciona no acesso local, com o transcript ainda no disco.');
 /** Espera depois da última tecla antes de buscar (a busca percorre toda a conversa na tela). */
@@ -404,12 +404,12 @@ export function terminalFooter(agent: AgentInfo | undefined, agents: readonly Ag
     case 'waiting': {
       const text = agent.waitingFor ? tr('Esperando você: {0}', [agent.waitingFor]) : tr('Esperando você');
       if (agent.permission) return { kind: 'waiting', text, since: agent.statusSince };
-      // Sem o pedido no Habblaud (o hook já devolveu à sessão, a sessão abriu sem o plugin ou não havia página aberta
+      // Sem o pedido no FX Intelligence (o hook já devolveu à sessão, a sessão abriu sem o plugin ou não havia página aberta
       // quando ele chegou): os botões não vêm, então diz onde responder.
       const hint =
         agent.provider === 'codex'
-          ? tr('{0} · responda no Codex: este pedido não chegou ao Habblaud ou passou do tempo de espera', [text])
-          : tr('{0} · responda no Claude Code: este pedido não chegou ao Habblaud ou passou do tempo de espera', [text]);
+          ? tr('{0} · responda no Codex: este pedido não chegou ao FX Intelligence ou passou do tempo de espera', [text])
+          : tr('{0} · responda no Claude Code: este pedido não chegou ao FX Intelligence ou passou do tempo de espera', [text]);
       return { kind: 'waiting', text: hint, since: agent.statusSince };
     }
     default:
@@ -625,6 +625,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private id: string | null = null;
   /** Sessão do histórico aberta no painel (null = terminal de um agente). */
   private session: RecentSession | null = null;
+  private readonly pty?: PtyControl;
   private last: AgentInfo | null = null;
   private source: EventSource | null = null;
   private opener: HTMLElement | null = null;
@@ -706,6 +707,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     private ctx: UiContext,
     pty?: PtyControl,
   ) {
+    this.pty = pty;
     this.actions = pty ? new TermActions(ctx, pty, true) : null;
     this.tabs = new TermTabs(ctx);
     const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -781,8 +783,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     const tools = h('div', { class: 'ui-term__tools' }, filters, this.searchBox);
 
     const retry = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', text: tr('Tentar de novo'), on: { click: () => this.connect() } });
+    const shell = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', text: tr('Abrir terminal na pasta'), title: tr('Abre um shell nesta pasta (PowerShell), num terminal interativo'), on: { click: () => this.openShell() } });
     this.alertText = h('span', { class: 'ui-term__alert-text', text: OPEN_ERROR });
-    this.alertEl = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, retry);
+    this.alertEl = h('div', { class: 'ui-term__alert', role: 'alert', hidden: true }, this.alertText, retry, shell);
     this.note = h('p', { class: 'ui-term__note', text: tr('Conversa anterior não carregada'), hidden: true });
     this.list = h('div', { class: 'ui-term__list' });
     this.placeholder = h('p', { class: 'ui-term__placeholder' });
@@ -824,7 +827,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     );
     this.el.addEventListener('keydown', (e) => this.onKey(e));
     // Arrastar pela barra solta a janela (ui/movable.ts).
-    this.movable = new Movable(this.el, bar, { key: 'habblaud.move.term', enabled: () => !ctx.isNarrow() });
+    this.movable = new Movable(this.el, bar, { key: 'fx-intelligence.move.term', enabled: () => !ctx.isNarrow() });
     this.renderFilter();
     // Janela redimensionada: quem está no fim continua vendo o fim.
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.follow && this.scrollToEnd()).observe(this.scroll);
@@ -846,6 +849,17 @@ export class TerminalPanel implements UiComponent, TerminalControl {
     // Ainda aberta e no escritório: o terminal ao vivo do agente (com status no rodapé).
     if (session.open && session.agentId && this.ctx.agent(session.agentId)) return this.open(session.agentId, opener);
     this.start(sessionKey(session.account, session.sessionId), session, opener);
+  }
+
+  /** Abre um shell na pasta da sessão/agente (PowerShell) e fecha o histórico. */
+  private openShell(): void {
+    const agent = this.session ? null : ((this.id ? this.ctx.agent(this.id) : null) ?? this.last);
+    const cwd = this.session?.project ?? agent?.roomId;
+    if (!cwd || !this.pty) return;
+    this.pty.newShell(cwd).then(() => { this.el.hidden = true; }).catch((err: Error) => {
+      setText(this.alertText, tr('Não deu: {0}', [err.message]));
+      setHidden(this.alertEl, false);
+    });
   }
 
   close(): void {
