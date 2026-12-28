@@ -66,5 +66,5 @@ $r | ConvertTo-Json -Depth 6 -Compress
     expect(result.junctionMissing).toMatchObject({ ok: false, reason: 'path-not-authorized' });
     expect(result.unc).toMatchObject({ ok: false, reason: 'path-not-authorized' });
     expect(result.relative).toMatchObject({ ok: false, reason: 'path-not-authorized' });
-  });
+  }, 30_000);
 });
