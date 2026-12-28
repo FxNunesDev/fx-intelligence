@@ -1,13 +1,18 @@
-// Migração do nome antigo do projeto (CodeTown, até a 0.3.2) para Habblaud. O que ainda precisa conhecer o
-// nome antigo fica aqui, para sair de uma vez quando ninguém mais vier de uma instalação da 0.3.
-import { existsSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:fs';
+// Migração de nomes antigos do projeto (CodeTown até a 0.3.2, Habblaud até o rebrand) para
+// FX Intelligence. O que ainda precisa conhecer os nomes antigos fica aqui, para sair de uma vez
+// quando ninguém mais vier de uma instalação antiga.
+import { existsSync, readdirSync, renameSync, rmdirSync, statSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tr } from '../shared/i18n';
 
-/** Nome antigo em minúsculas: pasta de estado, plugins, marketplace, projeto e volume do Docker. */
+/** Nome mais antigo em minúsculas: pasta de estado, plugins, marketplace, projeto e volume do Docker. */
 export const LEGACY_NAME = 'codetown';
+/** Pasta de estado atual (o que ~/.codetown e ~/.habblaud viram). */
+export const STATE_DIR = 'fx-intelligence';
+/** Pastas de estado anteriores, da mais antiga para a mais recente. */
+const LEGACY_STATE_DIRS = [LEGACY_NAME, 'habblaud'] as const;
 const LEGACY_ENV_PREFIX = 'CODETOWN_';
-const ENV_PREFIX = 'HABBLAUD_';
+const ENV_PREFIX = 'FX_';
 
 /** Variáveis do nome antigo (CODETOWN_*) presentes em `keys`, com o nome novo de cada uma. */
 export function legacyEnvVars(keys: Iterable<string>): Array<{ from: string; to: string }> {
@@ -63,31 +68,64 @@ function mergeInto(from: string, to: string, moved: string[], rel: string): void
   }
 }
 
+export interface StateMigration {
+  /** O que foi movido (vazio = nada a fazer). */
+  moved: string[];
+  /** De qual pasta antiga veio (para a mensagem do log). */
+  from?: string;
+  /** A pasta antiga inteira virou a nova (rename), em vez de mesclar. */
+  renamed?: boolean;
+  error?: string;
+}
+
 /**
- * Leva o estado de ~/.codetown para ~/.habblaud (uso capturado pelo mod/tap e, fora do Docker, nomes, linha do
- * tempo e estatísticas). Sem a pasta nova, é um rename; se ela já existe (o mod gravou o uso antes), move o que
- * falta lá e o que for mais recente. Devolve o que foi movido (vazio = nada a fazer) e nunca lança.
+ * Leva o estado de ~/.codetown e ~/.habblaud para ~/.fx-intelligence (uso capturado pelo mod/tap e,
+ * fora do Docker, nomes, linha do tempo e estatísticas). Sem a pasta nova, é um rename; se ela já
+ * existe, move o que falta e o que for mais recente. Nunca lança.
  */
-export function migrateLegacyStateDir(home: string): { moved: string[]; error?: string } {
-  const from = join(home, `.${LEGACY_NAME}`);
-  const to = join(home, '.habblaud');
-  const moved: string[] = [];
-  if (!isDir(from)) return { moved };
+export function migrateLegacyStateDir(home: string): StateMigration {
+  const result: StateMigration = { moved: [] };
+  const to = join(home, `.${STATE_DIR}`);
+  for (const name of LEGACY_STATE_DIRS) {
+    const from = join(home, `.${name}`);
+    if (!isDir(from)) continue;
+    result.from = name;
+    try {
+      if (!existsSync(to)) {
+        renameSync(from, to);
+        result.moved.push('.');
+        result.renamed = true;
+        continue;
+      }
+      if (!isDir(to)) return { moved: result.moved, from: name, error: tr('{0} existe e não é uma pasta', [to]) };
+      mergeInto(from, to, result.moved, '');
+    } catch (err) {
+      return { moved: result.moved, from: name, error: (err as Error).message };
+    }
+  }
+  return result;
+}
+
+/**
+ * Mantém ~/.habblaud apontando para ~/.fx-intelligence (junction no Windows, symlink nos outros):
+ * mods e hooks instalados antes do rebrand continuam gravando no lugar que o servidor lê. Nunca lança.
+ */
+export function linkLegacyStateDir(home: string): void {
+  const oldDir = join(home, '.habblaud');
+  const newDir = join(home, `.${STATE_DIR}`);
   try {
-    if (!existsSync(to)) {
-      renameSync(from, to);
-      moved.push('.');
-    } else if (isDir(to)) mergeInto(from, to, moved, '');
-    else return { moved, error: tr('{0} existe e não é uma pasta', [to]) };
-    return { moved };
-  } catch (err) {
-    return { moved, error: (err as Error).message };
+    if (existsSync(oldDir) || !isDir(newDir)) return;
+    symlinkSync(newDir, oldDir, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    // sem permissão (ou caminho ocupado): a migração já levou o que existia
   }
 }
 
-/** Frase curta para o log de quem migrou (undefined se nada mudou). */
-export function describeStateMigration(r: { moved: string[]; error?: string }): string | undefined {
-  if (r.error) return tr('não consegui levar ~/.{0} para ~/.habblaud ({1}); mova a pasta à mão.', [LEGACY_NAME, r.error]);
+/** Frase curta para o log de quem migrou (undefined se nada mudou). */export function describeStateMigration(r: StateMigration): string | undefined {
+  const name = r.from ?? LEGACY_NAME;
+  if (r.error) return tr('não consegui levar ~/.{0} para ~/.{1} ({2}); mova a pasta à mão.', [name, STATE_DIR, r.error]);
   if (!r.moved.length) return undefined;
-  return r.moved[0] === '.' ? tr('~/.{0} (nome antigo) agora é ~/.habblaud.', [LEGACY_NAME]) : tr('de ~/.{0} (nome antigo) para ~/.habblaud: {1}.', [LEGACY_NAME, r.moved.join(', ')]);
+  return r.renamed
+    ? tr('~/.{0} (nome antigo) agora é ~/.{1}.', [name, STATE_DIR])
+    : tr('de ~/.{0} (nome antigo) para ~/.{1}: {2}.', [name, STATE_DIR, r.moved.join(', ')]);
 }

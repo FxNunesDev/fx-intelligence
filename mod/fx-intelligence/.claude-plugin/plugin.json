@@ -1,0 +1,11 @@
+{
+  "name": "fx-intelligence",
+  "displayName": "FX Intelligence",
+  "version": "1.0.0",
+  "description": "Liga a sessão ao FX Intelligence: grava o uso do plano (5h e semanal) para o escritório, avisa embaixo do prompt quando outra sessão precisa de você e adiciona o comando /fx-intelligence.",
+  "author": { "name": "Márcio Junior", "url": "https://github.com/marmottajr" },
+  "homepage": "https://github.com/FxNunesDev/fx-intelligence#readme",
+  "repository": "https://github.com/FxNunesDev/fx-intelligence",
+  "license": "MIT",
+  "keywords": ["fx-intelligence", "escritorio", "uso", "rate-limits", "status"]
+}

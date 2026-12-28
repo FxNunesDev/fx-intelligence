@@ -1,6 +1,6 @@
-// Instala (ou remove) o Habblaud como serviço de usuário do systemd (Linux e WSL com systemd). Roda no HOST, com tsx:
+// Instala (ou remove) o FX Intelligence como serviço de usuário do systemd (Linux e WSL com systemd). Roda no HOST, com tsx:
 //
-//   npm run service:install     # grava ~/.config/systemd/user/habblaud.service e liga o serviço
+//   npm run service:install     # grava ~/.config/systemd/user/fx-intelligence.service e liga o serviço
 //   npm run service:uninstall   # desliga o serviço e apaga a unit
 //   npm run service:status      # mostra a unit, se está ligada e se o linger está ativo
 //   (opções: --dry-run, --port <n>, --force)
@@ -8,7 +8,7 @@
 // A unit roda `node dist/server/index.js` (o mesmo que `npm start`), com o node que rodou o instalador, a pasta
 // deste projeto e o PATH de quem instalou (assim o servidor acha `claude` e `codex`). O instalador não roda o build:
 // antes, `npm run build`. Depois de um `git pull`: `npm install`, `npm run build` e
-// `systemctl --user restart habblaud`.
+// `systemctl --user restart fx-intelligence`.
 //
 // A primeira linha da unit é uma marca. Uma unit sem a marca (feita à mão) só é trocada ou apagada com --force.
 // Rodar o install de novo, sem nada que mudar, não grava nem reinicia nada.
@@ -22,9 +22,9 @@ import { tildify } from './statusline-install';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SERVER_ENTRY = join(ROOT, 'dist', 'server', 'index.js');
-export const SERVICE_NAME = 'habblaud.service';
+export const SERVICE_NAME = 'fx-intelligence.service';
 /** Primeira linha da unit gerada aqui: é por ela que o instalador sabe que a unit é dele. */
-export const MARK = '# habblaud: npm run service:install';
+export const MARK = '# fx-intelligence: npm run service:install';
 export const DEFAULT_PORT = 4747;
 
 // ---------------------------------------------------------------------------------------------
@@ -60,11 +60,11 @@ export function buildUnit(o: UnitOptions): string {
   }
   // No ExecStart o `$` expande variáveis; `$$` é o `$` literal.
   const exec = [o.nodePath, o.serverEntry].map((w) => quoteWord(w.replace(/\$/g, () => '$$'))).join(' ');
-  const env = [`PATH=${o.pathEnv}`, ...(o.port ? [`HABBLAUD_PORT=${o.port}`] : [])].map((e) => `Environment=${quoteWord(e)}`);
+  const env = [`PATH=${o.pathEnv}`, ...(o.port ? [`FX_PORT=${o.port}`] : [])].map((e) => `Environment=${quoteWord(e)}`);
   return [
     MARK,
     '[Unit]',
-    `Description=Habblaud (escritório dos agentes) em http://localhost:${o.port ?? DEFAULT_PORT}`,
+    `Description=FX Intelligence (escritório dos agentes) em http://localhost:${o.port ?? DEFAULT_PORT}`,
     'After=network.target',
     '',
     '[Service]',
@@ -97,7 +97,7 @@ export type UninstallPlan = { action: 'remove' | 'none' | 'skip'; message: strin
 export function planInstall(existing: string | undefined, wanted: string, force: boolean): InstallPlan {
   if (existing === undefined) return { action: 'write', message: tr('unit criada') };
   if (existing === wanted) return { action: 'none', message: tr('já instalado') };
-  if (isOurUnit(existing) || force) return { action: 'update', message: tr('unit atualizada (novo caminho do Habblaud, do node ou das opções)') };
+  if (isOurUnit(existing) || force) return { action: 'update', message: tr('unit atualizada (novo caminho do FX Intelligence, do node ou das opções)') };
   return { action: 'skip', message: tr('já existe uma unit {0} que não foi gerada por este instalador; nada foi alterado (use --force para trocá-la)', [SERVICE_NAME]) };
 }
 
@@ -110,7 +110,7 @@ export function planUninstall(existing: string | undefined, force: boolean): Uni
 
 /** Porta gravada na unit por um install --port (a unit sem ela usa o padrão do servidor). */
 export function portOf(unit: string): number | undefined {
-  const m = /^Environment="HABBLAUD_PORT=(\d+)"$/m.exec(unit);
+  const m = /^Environment="FX_PORT=(\d+)"$/m.exec(unit);
   return m ? Number(m[1]) : undefined;
 }
 
@@ -126,8 +126,8 @@ const USAGE = tr(`Uso: npm run service:<install|uninstall|status> [-- opções]
 
 Opções:
   --dry-run     mostra o que mudaria, sem gravar nem chamar o systemctl (install e uninstall)
-  --port <n>    porta do Habblaud no serviço (padrão: a do servidor, {0})
-  --force       troca ou apaga uma unit habblaud.service que não foi gerada por este instalador
+  --port <n>    porta do FX Intelligence no serviço (padrão: a do servidor, {0})
+  --force       troca ou apaga uma unit fx-intelligence.service que não foi gerada por este instalador
   -h, --help    mostra esta ajuda
 
 Só Linux e WSL com systemd. A unit fica em ~/.config/systemd/user/{1}.`, [DEFAULT_PORT, SERVICE_NAME]);
@@ -179,7 +179,7 @@ export function parseArgs(argv: string[]): RunOptions | 'help' {
 }
 
 export function defaultExec(cmd: string, args: string[]): ExecResult {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 15_000 });
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 15_000, windowsHide: true });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr || r.error?.message || '' };
 }
 

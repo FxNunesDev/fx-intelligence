@@ -1,14 +1,18 @@
 {
-  "name": "habblaud",
-  "version": "1.0.5",
+  "name": "fx-intelligence",
+  "version": "1.0.0",
   "private": true,
-  "description": "Escritório virtual animado que mostra, em tempo real, o que seus agentes do Claude Code estão fazendo.",
+  "description": "FX Intelligence: escritório virtual para acompanhar e coordenar agentes de IA.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/marmottajr/habblaud.git"
+    "url": "git+https://github.com/FxNunesDev/fx-intelligence.git"
   },
-  "homepage": "https://github.com/marmottajr/habblaud#readme",
+  "homepage": "https://github.com/FxNunesDev/fx-intelligence#readme",
+  "author": "Felipe Nunes (FxNunesDev)",
+  "contributors": [
+    "Márcio Junior (Habblaud)"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -24,11 +28,11 @@
     "build:server": "node scripts/build-server.mjs",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p server/tsconfig.json",
-    "test": "vitest run",
+    "test": "node scripts/run-tests.mjs",
     "i18n:check": "tsx scripts/i18n-check.ts",
     "docker:up": "tsx scripts/docker-up.ts",
     "docker:down": "tsx scripts/docker-up.ts --down",
-    "docker:logs": "docker compose logs -f habblaud",
+    "docker:logs": "docker compose logs -f fx-intelligence",
     "usage:install": "tsx scripts/statusline-install.ts install",
     "usage:uninstall": "tsx scripts/statusline-install.ts uninstall",
     "usage:status": "tsx scripts/statusline-install.ts status",
@@ -47,7 +51,8 @@
     "service:status": "tsx scripts/service-install.ts status",
     "remote:setup": "tsx scripts/remote-setup.ts",
     "remote:mdns": "tsx scripts/remote-mdns.ts",
-    "release": "tsx scripts/release.ts"
+    "release": "tsx scripts/release.ts",
+    "check:janelas": "node scripts/check-windows-hide.mjs"
   },
   "devDependencies": {
     "@fontsource/pixelify-sans": "^5.3.0",

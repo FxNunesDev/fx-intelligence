@@ -1,6 +1,6 @@
 // Testes do plugin de mensagens, rodados pelo próprio Claude Code: `claude plugin test` dentro de
-// mod/habblaud-mensagens (sem sessão, sem login, sem rede). Os stubs respondem no lugar do Claude Code e do
-// Habblaud: env, relógio (mock.clock), $.session.id, $.session.surfaces, $.http.fetch (as duas rotas do
+// mod/fx-intelligence-mensagens (sem sessão, sem login, sem rede). Os stubs respondem no lugar do Claude Code e do
+// FX Intelligence: env, relógio (mock.clock), $.session.id, $.session.surfaces, $.http.fetch (as duas rotas do
 // servidor), o prompt.submit de baixo (a sessão: aceita, um hook recusa, a chamada lança ou fica presa) e o
 // command.run de baixo (o comando roda, não existe ou fica na fila da sessão ocupada) e, nos testes da lista de
 // comandos, o command.list de baixo.
@@ -30,7 +30,7 @@ const INBOX_URL = `http://127.0.0.1:${PORT}/api/mod/inbox`
 const ACK_URL = `${INBOX_URL}/ack`
 const JSON_HEADERS = { 'content-type': 'application/json', accept: 'application/json' }
 
-/** Resposta do Habblaud ao inbox: mensagens, 'offline' (conexão recusada), 'hang' (não responde) ou um HTTP cru. */
+/** Resposta do FX Intelligence ao inbox: mensagens, 'offline' (conexão recusada), 'hang' (não responde) ou um HTTP cru. */
 type Answer = InboxMessage[] | 'offline' | 'hang' | { status: number; text: string }
 /** O que a sessão faz com um prompt: entra, um hook recusa, a chamada lança, ou fica presa (sessão ocupada). */
 type Fate = 'ok' | 'drop' | 'throw' | 'hang'
@@ -48,7 +48,7 @@ interface World {
   commandFate?: (command: string) => Exclude<Fate, 'drop'>
   /** Os comandos de barra da sessão ('throw' = a leitura falha). Sem isto, não há stub: a leitura é rejeitada. */
   commandList?: () => Array<{ name: string; description: string; source: 'builtin' | 'plugin' | 'user' | 'mcp'; plugin?: string }> | 'throw'
-  /** O Habblaud pede a lista de comandos na resposta da caixa de entrada. Padrão: não. */
+  /** O FX Intelligence pede a lista de comandos na resposta da caixa de entrada. Padrão: não. */
   needCommands?: () => boolean
 }
 
@@ -71,7 +71,7 @@ function batches(...list: Answer[]): () => Answer {
 /** Registra todos os stubs (antes da primeira chamada em $, como o kit exige) e devolve o que foi capturado. */
 function world(on: On, w: World = {}) {
   const clock = mock.clock(on, { now: NOW })
-  mock.env(on, w.env ?? { HOME: '/home/fulano', CLAUDE_CONFIG_DIR: '~/.claude-conta2', HABBLAUD_PORT: PORT })
+  mock.env(on, w.env ?? { HOME: '/home/fulano', CLAUDE_CONFIG_DIR: '~/.claude-conta2', FX_PORT: PORT })
   const sent: Sent[] = []
   const submits: Array<{ text: string; origin: unknown }> = []
   const commands: Array<{ command: string; args: string; origin: unknown }> = []
@@ -137,7 +137,7 @@ function world(on: On, w: World = {}) {
 const START = { cwd: '/work', surface: 'terminal', isInteractive: true } as const
 
 describe('rodadas', () => {
-  test('a cada 2 s pergunta ao Habblaud (marca a presença); sem mensagens, nada vai para a sessão e não há ack', async ($, on) => {
+  test('a cada 2 s pergunta ao FX Intelligence (marca a presença); sem mensagens, nada vai para a sessão e não há ack', async ($, on) => {
     const w = world(on)
     await $.session.start(START)
     expect(w.sent).toEqual([])
@@ -155,7 +155,7 @@ describe('rodadas', () => {
     await $.session.start(START)
     await w.clock.advance(2_000)
     expect(w.texts()).toEqual(['roda os testes', typed])
-    expect(w.submits[0]?.origin).toEqual({ kind: 'plugin', name: 'habblaud-mensagens', asUser: true })
+    expect(w.submits[0]?.origin).toEqual({ kind: 'plugin', name: 'fx-intelligence-mensagens', asUser: true })
     expect(w.acks()).toEqual([{ url: ACK_URL, method: 'POST', headers: JSON_HEADERS, body: { session: 'sess-1', results: [{ id: 'm1', ok: true }, { id: 'm2', ok: true }] } }])
     await w.clock.advance(2_000)
     expect(w.sent.map((s) => s.url)).toEqual([INBOX_URL, ACK_URL, INBOX_URL])
@@ -247,7 +247,7 @@ describe('rodadas', () => {
     expect(w.texts()).toEqual(['oi'])
   })
 
-  test('Habblaud fora do ar, 403 (mensagens desligadas) ou 404 (versão sem a rota): recua para 30 s até voltar', async ($, on) => {
+  test('FX Intelligence fora do ar, 403 (mensagens desligadas) ou 404 (versão sem a rota): recua para 30 s até voltar', async ($, on) => {
     let answer: Answer = 'offline'
     const w = world(on, { inbox: () => answer })
     await $.session.start(START)
@@ -277,7 +277,7 @@ describe('rodadas', () => {
       { command: 'compact', args: '' },
       { command: 'model', args: 'opus 4' },
     ])
-    expect(w.commands[0]?.origin).toEqual({ kind: 'plugin', name: 'habblaud-mensagens' })
+    expect(w.commands[0]?.origin).toEqual({ kind: 'plugin', name: 'fx-intelligence-mensagens' })
     expect(w.texts()).toEqual(['e agora segue'])
     expect(w.acks()[0]?.body).toEqual({ session: 'sess-1', results: [{ id: 'm1', ok: true }, { id: 'm2', ok: true }, { id: 'm3', ok: true }] })
   })
@@ -307,7 +307,7 @@ describe('rodadas', () => {
     expect(w.acks()[0]?.body).toEqual({ session: 'sess-1', results: [{ id: 'm1', ok: true }, { id: 'm2', ok: true }] })
   })
 
-  test('Habblaud travado: desiste em 2 s e recua para 30 s', async ($, on) => {
+  test('FX Intelligence travado: desiste em 2 s e recua para 30 s', async ($, on) => {
     let hang = true
     const w = world(on, { inbox: () => (hang ? 'hang' : []) })
     await $.session.start(START)
@@ -320,7 +320,7 @@ describe('rodadas', () => {
     expect(w.inboxes().length).toBe(2)
   })
 
-  test('sessão sem superfície (claude -p, SDK): nem pergunta ao Habblaud', async ($, on) => {
+  test('sessão sem superfície (claude -p, SDK): nem pergunta ao FX Intelligence', async ($, on) => {
     const w = world(on, { surfaces: [] })
     await $.session.start({ cwd: '/work', surface: null, isInteractive: false })
     await w.clock.advance(10_000)
@@ -328,7 +328,7 @@ describe('rodadas', () => {
   })
 
   test('sessão do app desktop fora da tela (SDK sem superfície): pergunta mesmo assim', async ($, on) => {
-    const w = world(on, { surfaces: [], env: { HOME: '/home/fulano', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', HABBLAUD_PORT: PORT } })
+    const w = world(on, { surfaces: [], env: { HOME: '/home/fulano', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', FX_PORT: PORT } })
     await $.session.start({ cwd: '/work', surface: null, isInteractive: false })
     await w.clock.advance(2_000)
     expect(w.inboxes().length).toBe(1)
@@ -344,7 +344,7 @@ describe('rodadas', () => {
 
 describe('lista de comandos de barra', () => {
   const COMPACT = { name: 'compact', description: 'Compacta a conversa', source: 'builtin' } as const
-  const RESUMO = { name: 'habblaud', description: 'Resumo do escritório', source: 'plugin', plugin: 'habblaud' } as const
+  const RESUMO = { name: 'fx-intelligence', description: 'Resumo do escritório', source: 'plugin', plugin: 'fx-intelligence' } as const
   const withList = (w: ReturnType<typeof world>) => w.inboxes().filter((s) => (s.body as { commands?: unknown }).commands !== undefined)
   const listOf = (s: Sent) => (s.body as { commands: unknown }).commands
 
@@ -361,12 +361,12 @@ describe('lista de comandos de barra', () => {
     await w.clock.advance(60_000)
     expect(withList(w).length).toBe(2)
     // Só nome, descrição e origem: o plugin de cada comando não vai.
-    expect(listOf(withList(w)[1]!)).toEqual([COMPACT, { name: 'habblaud', description: 'Resumo do escritório', source: 'plugin' }])
+    expect(listOf(withList(w)[1]!)).toEqual([COMPACT, { name: 'fx-intelligence', description: 'Resumo do escritório', source: 'plugin' }])
     await w.clock.advance(120_000)
     expect(withList(w).length).toBe(2)
   })
 
-  test('o Habblaud pede a lista (needCommands): vai de novo na pergunta seguinte, mesmo sem ter mudado', async ($, on) => {
+  test('o FX Intelligence pede a lista (needCommands): vai de novo na pergunta seguinte, mesmo sem ter mudado', async ($, on) => {
     let need = false
     const w = world(on, { commandList: () => [COMPACT], needCommands: () => need })
     await $.session.start(START)
@@ -389,7 +389,7 @@ describe('lista de comandos de barra', () => {
     expect(w.acks().length).toBe(1)
   })
 
-  test('o Habblaud fora do ar na hora da lista: ela vai quando ele voltar', async ($, on) => {
+  test('o FX Intelligence fora do ar na hora da lista: ela vai quando ele voltar', async ($, on) => {
     let up = false
     const w = world(on, { commandList: () => [COMPACT], inbox: () => (up ? [] : 'offline') })
     await $.session.start(START)
@@ -458,7 +458,7 @@ describe('funções puras', () => {
   test('comando de barra: a barra no começo, o nome até o primeiro espaço e o resto como argumentos', () => {
     expect(parseCommand('/compact')).toEqual({ command: 'compact', args: '' })
     expect(parseCommand('/compact  guarda só o plano \n')).toEqual({ command: 'compact', args: 'guarda só o plano' })
-    expect(parseCommand('/habblaud:status')).toEqual({ command: 'habblaud:status', args: '' })
+    expect(parseCommand('/fx-intelligence:status')).toEqual({ command: 'fx-intelligence:status', args: '' })
     expect(parseCommand('/review\n123')).toEqual({ command: 'review', args: '123' })
     // texto comum, mesmo com barra no meio ou espaço antes dela, continua sendo um prompt
     expect(parseCommand('roda o /compact depois')).toBeUndefined()
@@ -468,7 +468,7 @@ describe('funções puras', () => {
     expect(parseCommand('')).toBeUndefined()
   })
 
-  test('conta e porta como o mod habblaud calcula (também no Windows)', () => {
+  test('conta e porta como o mod fx-intelligence calcula (também no Windows)', () => {
     expect(normalizePath('/a//b/./c/../d/')).toBe('/a/b/d')
     expect(configDirOf(' ~/.claude-conta2 , /x', '/home/f')).toBe('/home/f/.claude-conta2')
     expect(configDirOf(undefined, '/home/f/')).toBe('/home/f/.claude')

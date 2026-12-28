@@ -1,0 +1,11 @@
+{
+  "name": "fx-intelligence-mensagens",
+  "displayName": "FX Intelligence: mensagens pelo escritório",
+  "version": "1.0.0",
+  "description": "Leva para a sessão do Claude Code as mensagens que você digita no FX Intelligence (painel do agente ou terminal), como se você as tivesse digitado no terminal.",
+  "author": { "name": "Márcio Junior", "url": "https://github.com/marmottajr" },
+  "homepage": "https://github.com/FxNunesDev/fx-intelligence#readme",
+  "repository": "https://github.com/FxNunesDev/fx-intelligence",
+  "license": "MIT",
+  "keywords": ["fx-intelligence", "escritorio", "mensagens", "prompt"]
+}

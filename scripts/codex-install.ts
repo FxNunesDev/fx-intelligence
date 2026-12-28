@@ -1,22 +1,22 @@
-// Instala (ou remove) os hooks do Habblaud no OpenAI Codex (CLI `codex` e o app desktop). Roda no HOST, com tsx:
+// Instala (ou remove) os hooks do FX Intelligence no OpenAI Codex (CLI `codex` e o app desktop). Roda no HOST, com tsx:
 //
-//   npm run codex:install     # acrescenta os grupos do Habblaud em <CODEX_HOME>/hooks.json (backup antes)
-//   npm run codex:uninstall   # tira só os grupos do Habblaud (os outros hooks ficam)
-//   npm run codex:status      # mostra, por pasta, se os grupos estão lá e se o Habblaud está respondendo
+//   npm run codex:install     # acrescenta os grupos do FX Intelligence em <CODEX_HOME>/hooks.json (backup antes)
+//   npm run codex:uninstall   # tira só os grupos do FX Intelligence (os outros hooks ficam)
+//   npm run codex:status      # mostra, por pasta, se os grupos estão lá e se o FX Intelligence está respondendo
 //   (opções: --dry-run, --conta <id>, --port <n>, --espera <s>)
 //
-// O hook (mod/habblaud-codex/hook.mjs) manda ao escritório o que as sessões do Codex fazem (SessionStart,
+// O hook (mod/fx-intelligence-codex/hook.mjs) manda ao escritório o que as sessões do Codex fazem (SessionStart,
 // UserPromptSubmit, PreToolUse, PostToolUse, Stop, SubagentStart, SubagentStop, SessionEnd) e deixa aprovar ou recusar
 // pelo escritório os pedidos de aprovação (PermissionRequest): o Codex espera o hook por até a espera configurada
 // (padrão 25 s) e, sem decisão, segue a aprovação normal no terminal.
 //
-// Pastas: as mesmas contas do Codex que o servidor acompanha: HABBLAUD_CODEX_DIRS (lista separada por vírgula;
+// Pastas: as mesmas contas do Codex que o servidor acompanha: FX_CODEX_DIRS (lista separada por vírgula;
 // substitui tudo) ou CODEX_HOME e as pastas ~/.codex* do Codex (isCodexHome). Pasta do Claude Code nunca é tocada.
 //
 // Em <pasta>/hooks.json ({description?, hooks: {<Evento>: [{matcher?, hooks: [handler]}]}}) só mudam as listas dos
 // eventos acima: entra, no FIM da lista de cada um, um grupo sem matcher com o handler
-// {type: "command", command: 'node "<Habblaud>/mod/habblaud-codex/hook.mjs"', ...}. O resto do arquivo fica como
-// está. Antes de gravar, uma cópia vai para hooks.json.habblaud-backup-<data>.
+// {type: "command", command: 'node "<FX Intelligence>/mod/fx-intelligence-codex/hook.mjs"', ...}. O resto do arquivo fica como
+// está. Antes de gravar, uma cópia vai para hooks.json.fx-intelligence-backup-<data>.
 //
 // Windows: o Codex roda cada hook como `pwsh.exe -NoProfile -Command "<comando>"` (sem shell configurado, `cmd /C`).
 // O comando gravado é `node "<caminho com />"`, que roda no PowerShell, no cmd e no sh. Com um Node escolhido
@@ -27,12 +27,12 @@
 // (config.toml, [hooks.state."<hooks.json>:<evento>:<grupo>:<handler>"].trusted_hash) pela POSIÇÃO do grupo e por um
 // hash do evento, do matcher e do handler (comando, timeout, async, statusMessage). Por isso o instalador:
 // - nunca grava a confiança nem mexe no config.toml (quem aprova é você, em /hooks);
-// - sempre ACRESCENTA no fim e, ao atualizar, troca o handler do Habblaud NO MESMO lugar: os grupos de outros apps
-//   (ex.: o Orca) nunca mudam de posição nem de conteúdo; uma cópia repetida do Habblaud só sai se isso não mudar a
+// - sempre ACRESCENTA no fim e, ao atualizar, troca o handler do FX Intelligence NO MESMO lugar: os grupos de outros apps
+//   (ex.: o Orca) nunca mudam de posição nem de conteúdo; uma cópia repetida do FX Intelligence só sai se isso não mudar a
 //   posição de nenhum handler de outro app (senão fica, com aviso);
-// - usa um comando sem opções e valores fixos (porta e espera ficam em ~/.habblaud/codex-hook.json, que o hook lê):
+// - usa um comando sem opções e valores fixos (porta e espera ficam em ~/.fx-intelligence/codex-hook.json, que o hook lê):
 //   mudar a porta não pede aprovação nova; mudar a espera muda o timeout do PermissionRequest e pede.
-// Rodar de novo não duplica (o grupo do Habblaud é reconhecido pelo comando).
+// Rodar de novo não duplica (o grupo do FX Intelligence é reconhecido pelo comando).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -44,16 +44,16 @@ import { quotePath, readSettings, tildify, writeSettings, type Settings } from '
 import { tr } from '../shared/i18n';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const HOOK_SCRIPT = join(ROOT, 'mod', 'habblaud-codex', 'hook.mjs');
-/** O hook do Habblaud é reconhecido pelo caminho do script no comando (em qualquer pasta do repositório). */
-const HOOK_MARK = /habblaud-codex[\\/]+hook\.mjs/;
+export const HOOK_SCRIPT = join(ROOT, 'mod', 'fx-intelligence-codex', 'hook.mjs');
+/** O hook do FX Intelligence é reconhecido pelo caminho do script no comando (em qualquer pasta do repositório). */
+const HOOK_MARK = /(?:fx-intelligence|habblaud)-codex[\\/]+hook\.mjs/;
 export const DEFAULT_PORT = 4747;
 export const DEFAULT_WAIT_S = 25;
 export const MIN_WAIT_S = 5;
 export const MAX_WAIT_S = 120;
 /** Eventos só de observação: em segundo plano (async), sem atrasar a sessão. */
 export const OBSERVE_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'SubagentStart', 'SubagentStop'] as const;
-/** Todos os eventos em que o Habblaud entra. */
+/** Todos os eventos em que o FX Intelligence entra. */
 export const EVENTS = [...OBSERVE_EVENTS, 'SessionEnd', 'PermissionRequest'] as const;
 /** Tempo limite dos eventos de observação (o hook manda o evento com prazo de 1,5 s). */
 export const OBSERVE_TIMEOUT_S = 5;
@@ -61,15 +61,15 @@ export const OBSERVE_TIMEOUT_S = 5;
 export const SESSION_END_TIMEOUT_S = 1;
 /** Folga do tempo limite do PermissionRequest sobre a espera (node subindo, evento e registro; o hook desiste antes). */
 export const PERMISSION_SLACK_S = 10;
-export const STATUS_MESSAGE = tr('Aguardando resposta no Habblaud…');
-/** Configuração lida pelo hook (porta e espera), em ~/.habblaud. */
+export const STATUS_MESSAGE = tr('Aguardando resposta no FX Intelligence…');
+/** Configuração lida pelo hook (porta e espera), em ~/.fx-intelligence. */
 export const CONFIG_NAME = 'codex-hook.json';
 
-/** Versão mínima do Node para o hook (o mesmo `engines` do Habblaud, na parte que importa: fetch e AbortSignal). */
+/** Versão mínima do Node para o hook (o mesmo `engines` do FX Intelligence, na parte que importa: fetch e AbortSignal). */
 export const MIN_NODE_MAJOR = 22;
 
 const USAGE = tr(
-  'Uso: npm run codex:<install|uninstall|status> [-- opções]\n\n  install     acrescenta os hooks do Habblaud no hooks.json de cada pasta do Codex (faz backup antes)\n  uninstall   tira os hooks do Habblaud de cada pasta (os outros hooks ficam)\n  status      mostra se os hooks estão lá e se o Habblaud está respondendo\n\nOpções:\n  --dry-run        mostra o que mudaria, sem gravar nada\n  --conta <id>     só a pasta desta conta (o nome da pasta, ex.: .codex)\n  --port <n>       porta do Habblaud (padrão: HABBLAUD_PORT ou {0})\n  --espera <s>     quanto o Codex espera sua resposta no Habblaud antes de pedir a aprovação no terminal\n                   (padrão: {1} s; entre {2} e {3})\n  --node <caminho> o Node {4}+ que roda os hooks (padrão: o `node` que o Codex acha, se for {5}+: o do shell\n                   de login no macOS/Linux, o do PATH no Windows; senão o primeiro {6}+ entre /opt/homebrew/bin,\n                   /usr/local/bin e o deste comando; no Windows, o deste comando, na forma do PowerShell)\n  -h, --help       mostra esta ajuda\n\nPastas: HABBLAUD_CODEX_DIRS (lista separada por vírgula) ou CODEX_HOME e as pastas ~/.codex* do Codex.\nDepois de instalar, abra o Codex e aprove os hooks do Habblaud em /hooks.',
+  'Uso: npm run codex:<install|uninstall|status> [-- opções]\n\n  install     acrescenta os hooks do FX Intelligence no hooks.json de cada pasta do Codex (faz backup antes)\n  uninstall   tira os hooks do FX Intelligence de cada pasta (os outros hooks ficam)\n  status      mostra se os hooks estão lá e se o FX Intelligence está respondendo\n\nOpções:\n  --dry-run        mostra o que mudaria, sem gravar nada\n  --conta <id>     só a pasta desta conta (o nome da pasta, ex.: .codex)\n  --port <n>       porta do FX Intelligence (padrão: FX_PORT ou {0})\n  --espera <s>     quanto o Codex espera sua resposta no FX Intelligence antes de pedir a aprovação no terminal\n                   (padrão: {1} s; entre {2} e {3})\n  --node <caminho> o Node {4}+ que roda os hooks (padrão: o `node` que o Codex acha, se for {5}+: o do shell\n                   de login no macOS/Linux, o do PATH no Windows; senão o primeiro {6}+ entre /opt/homebrew/bin,\n                   /usr/local/bin e o deste comando; no Windows, o deste comando, na forma do PowerShell)\n  -h, --help       mostra esta ajuda\n\nPastas: FX_CODEX_DIRS (lista separada por vírgula) ou CODEX_HOME e as pastas ~/.codex* do Codex.\nDepois de instalar, abra o Codex e aprove os hooks do FX Intelligence em /hooks.',
   [DEFAULT_PORT, DEFAULT_WAIT_S, MIN_WAIT_S, MAX_WAIT_S, MIN_NODE_MAJOR, MIN_NODE_MAJOR, MIN_NODE_MAJOR],
 );
 
@@ -211,7 +211,7 @@ export function permissionTimeout(waitS: number): number {
   return waitS + PERMISSION_SLACK_S;
 }
 
-/** O handler do Habblaud para um evento, como o Codex o lê em hooks.<Evento>[].hooks[]. */
+/** O handler do FX Intelligence para um evento, como o Codex o lê em hooks.<Evento>[].hooks[]. */
 export function handlerFor(event: string, command: string, waitS: number): Rec {
   if (event === 'PermissionRequest') return { type: 'command', command, timeout: permissionTimeout(waitS), statusMessage: STATUS_MESSAGE };
   if (event === 'SessionEnd') return { type: 'command', command, timeout: SESSION_END_TIMEOUT_S };
@@ -236,7 +236,7 @@ function canonical(v: unknown): string {
 
 /** Caminho do script num comando instalado (entre aspas duplas ou simples, ou sem aspas). */
 export function scriptPathOf(command: string): string | undefined {
-  const m = /("[^"]*habblaud-codex[\\/]+hook\.mjs"|'(?:[^']|'\\'')*habblaud-codex[\\/]+hook\.mjs'|\S*habblaud-codex[\\/]+hook\.mjs)/.exec(command);
+  const m = /("[^"]*fx-intelligence-codex[\\/]+hook\.mjs"|'(?:[^']|'\\'')*fx-intelligence-codex[\\/]+hook\.mjs'|\S*fx-intelligence-codex[\\/]+hook\.mjs)/.exec(command);
   if (!m) return undefined;
   const q = m[1];
   if (q.startsWith('"')) return q.slice(1, -1);
@@ -251,9 +251,9 @@ export type PlanAction =
       message: string;
       /** Eventos com hook novo ou alterado (aprovar em /hooks). */
       approve: string[];
-      /** Comandos do Habblaud trocados pelo novo: o Codex só volta a rodar o hook depois de aprovado de novo em /hooks. */
+      /** Comandos do FX Intelligence trocados pelo novo: o Codex só volta a rodar o hook depois de aprovado de novo em /hooks. */
       replaced: string[];
-      /** Eventos em que cópias repetidas do Habblaud saíram (sem mudar a posição de nenhum hook de outro app). */
+      /** Eventos em que cópias repetidas do FX Intelligence saíram (sem mudar a posição de nenhum hook de outro app). */
       deduped: string[];
     }
   | { action: 'uninstall'; file: Settings; message: string; /** Eventos em que grupos de outros apps mudaram de posição. */ shifted: string[] }
@@ -270,7 +270,7 @@ function hooksOf(file: Settings): Rec | string {
   return hooks;
 }
 
-/** Posições (grupo, handler) dos handlers do Habblaud numa lista de grupos, na ordem. */
+/** Posições (grupo, handler) dos handlers do FX Intelligence numa lista de grupos, na ordem. */
 function ourPositions(list: unknown[]): Array<{ g: number; h: number }> {
   const out: Array<{ g: number; h: number }> = [];
   list.forEach((g, gi) => {
@@ -306,7 +306,7 @@ function removeAt(list: unknown[], positions: Array<{ g: number; h: number }>): 
 }
 
 /**
- * Tira as cópias repetidas do Habblaud (a primeira fica) sem mudar a posição de nenhum handler de outro app. A
+ * Tira as cópias repetidas do FX Intelligence (a primeira fica) sem mudar a posição de nenhum handler de outro app. A
  * confiança do Codex vai pela posição (grupo:handler), então fica a cópia que vem antes do handler de outro app no
  * mesmo grupo ou num grupo inteiro antes do grupo dele. Do fim para o começo: tirar uma cópia de trás nunca mexe nas da
  * frente, e a da frente pode ficar livre para sair depois disso.
@@ -325,7 +325,7 @@ function dropDuplicates(list: unknown[]): { list: unknown[]; removed: number } {
 }
 
 /**
- * Plano de instalação para um hooks.json já lido (não grava nada). Evento sem o Habblaud: um grupo novo no FIM da
+ * Plano de instalação para um hooks.json já lido (não grava nada). Evento sem o FX Intelligence: um grupo novo no FIM da
  * lista. Com ele: o handler é trocado no MESMO lugar se mudou (comando, caminho do repositório, espera); cópias
  * repetidas saem quando isso não desloca o hook de outro app (dropDuplicates).
  */
@@ -375,8 +375,8 @@ export function planInstall(file: Settings, command: string, waitS: number): Pla
 }
 
 /**
- * Plano de remoção: tira só os handlers do Habblaud (e os grupos que ficarem vazios por isso; a lista de um evento que
- * esvaziar sai, e `hooks` também, se ficar vazio). Grupos de outros apps que vinham DEPOIS de um grupo do Habblaud
+ * Plano de remoção: tira só os handlers do FX Intelligence (e os grupos que ficarem vazios por isso; a lista de um evento que
+ * esvaziar sai, e `hooks` também, se ficar vazio). Grupos de outros apps que vinham DEPOIS de um grupo do FX Intelligence
  * sobem uma posição: o Codex pede para aprová-los de novo em /hooks (`shifted`).
  */
 export function planUninstall(file: Settings): PlanAction {
@@ -391,7 +391,7 @@ export function planUninstall(file: Settings): PlanAction {
     if (!found.length) continue;
     const next = removeAt(list, found);
     removed += found.length;
-    // Algum handler de outro app mudou de posição (vinha depois de um do Habblaud)?
+    // Algum handler de outro app mudou de posição (vinha depois de um do FX Intelligence)?
     if (otherPositions(list) !== otherPositions(next)) shifted.push(event);
     if (next.length) hooks[event] = next;
     else delete hooks[event];
@@ -400,16 +400,16 @@ export function planUninstall(file: Settings): PlanAction {
   const next: Settings = { ...file };
   if (Object.keys(hooks).length) next.hooks = hooks;
   else delete next.hooks;
-  return { action: 'uninstall', file: next, message: tr('hooks do Habblaud removidos'), shifted };
+  return { action: 'uninstall', file: next, message: tr('hooks do FX Intelligence removidos'), shifted };
 }
 
 export interface InstallState {
-  /** Eventos com o handler do Habblaud (o 1º, se houver cópias) igual ao esperado. */
+  /** Eventos com o handler do FX Intelligence (o 1º, se houver cópias) igual ao esperado. */
   ok: string[];
-  /** Eventos com o handler do Habblaud diferente (outro comando, outro caminho ou outra espera). */
+  /** Eventos com o handler do FX Intelligence diferente (outro comando, outro caminho ou outra espera). */
   outdated: string[];
   missing: string[];
-  /** Eventos com mais de uma cópia do hook do Habblaud (ele roda uma vez por cópia); ausente = nenhum. */
+  /** Eventos com mais de uma cópia do hook do FX Intelligence (ele roda uma vez por cópia); ausente = nenhum. */
   duplicates?: string[];
   /** Caminhos do script nos handlers instalados. */
   paths: string[];
@@ -441,14 +441,14 @@ export function installState(file: Settings, command: string, waitS: number): In
 /** Aviso das cópias repetidas que o install deixa no lugar (linhas de saída, a 1ª depois do rótulo da pasta). */
 function stuckDuplicates(events: string[]): string[] {
   return [
-    tr('mais de uma cópia do hook do Habblaud em {0} (ele roda uma vez por cópia).', [events.join(', ')]),
+    tr('mais de uma cópia do hook do FX Intelligence em {0} (ele roda uma vez por cópia).', [events.join(', ')]),
     tr('    Tirar a repetida mudaria a posição do hook de outro app nesse evento (e o Codex pediria para aprová-lo de novo'),
     tr('    em /hooks), por isso ela fica; se quiser, tire-a à mão no hooks.json.'),
   ];
 }
 
 /**
- * Pastas do Codex: as MESMAS que o servidor acompanha (discoverCodexDirs da fonte do Codex: HABBLAUD_CODEX_DIRS, que
+ * Pastas do Codex: as MESMAS que o servidor acompanha (discoverCodexDirs da fonte do Codex: FX_CODEX_DIRS, que
  * substitui tudo, ou CODEX_HOME e as pastas ~/.codex* com cara de Codex; ~/.codex primeiro). Pasta do Claude Code
  * listada por engano fica de fora (`refused`).
  */
@@ -460,7 +460,7 @@ export function discoverCodexHomes(env: NodeJS.ProcessEnv, home: string): { dirs
 }
 
 // ---------------------------------------------------------------------------------------------
-// Efeitos (arquivos e o /api/health do Habblaud)
+// Efeitos (arquivos e o /api/health do FX Intelligence)
 // ---------------------------------------------------------------------------------------------
 
 export interface HookConfig {
@@ -491,7 +491,7 @@ export interface RunContext {
   now: Date;
   hookPath: string;
   out: (line: string) => void;
-  /** Consulta o /api/health do Habblaud (testes injetam um falso). */
+  /** Consulta o /api/health do FX Intelligence (testes injetam um falso). */
   health?: (port: number) => Promise<Health | undefined>;
   /** Plataforma em que o Codex roda os hooks (ausente = process.platform). win32: windowsHookCommand. */
   platform?: NodeJS.Platform;
@@ -507,7 +507,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   let command: RunOptions['command'] | undefined;
   let dryRun = false;
   let account: string | undefined;
-  const envPort = Number.parseInt(env.HABBLAUD_PORT ?? '', 10);
+  const envPort = Number.parseInt(env.FX_PORT ?? '', 10);
   let port = Number.isInteger(envPort) && envPort > 0 && envPort < 65_536 ? envPort : DEFAULT_PORT;
   let waitS = DEFAULT_WAIT_S;
   let node: string | undefined;
@@ -535,7 +535,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
 }
 
 export function configPath(home: string): string {
-  return join(home, '.habblaud', CONFIG_NAME);
+  return join(home, '.fx-intelligence', CONFIG_NAME);
 }
 
 /** Configuração gravada para o hook (undefined = não existe ou ilegível). */
@@ -556,7 +556,7 @@ export function readHookConfig(home: string): Partial<HookConfig> | undefined {
 function writeHookConfig(home: string, cfg: HookConfig): boolean {
   const cur = readHookConfig(home);
   if (cur?.port === cfg.port && cur.permissionTimeoutS === cfg.permissionTimeoutS) return false;
-  mkdirSync(join(home, '.habblaud'), { recursive: true });
+  mkdirSync(join(home, '.fx-intelligence'), { recursive: true });
   writeFileSync(configPath(home), `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o644 });
   return true;
 }
@@ -581,7 +581,7 @@ export async function run(opts: RunOptions, ctx: RunContext): Promise<number> {
     out(
       opts.account
         ? tr('Nenhuma pasta do Codex com o nome {0} (pastas encontradas: {1}).', [opts.account, found.dirs.map((d) => basename(d)).join(', ') || tr('nenhuma')])
-        : tr('Nenhuma pasta do Codex encontrada (~/.codex ou CODEX_HOME). Use HABBLAUD_CODEX_DIRS se ela estiver em outro lugar.'),
+        : tr('Nenhuma pasta do Codex encontrada (~/.codex ou CODEX_HOME). Use FX_CODEX_DIRS se ela estiver em outro lugar.'),
     );
     return 1;
   }
@@ -606,7 +606,7 @@ export async function run(opts: RunOptions, ctx: RunContext): Promise<number> {
     const mark = opts.command === 'install' ? '✗' : '!';
     const expands = tr(' tem $, crase ou %: no Windows, o PowerShell e o cmd trocam esses caracteres dentro das aspas e o hook falharia sem aviso.');
     const bad = [
-      WINDOWS_EXPANDS.test(ctx.hookPath) && tr('{0} O caminho do hook ({1}){2} Ponha o Habblaud numa pasta sem eles e rode de novo.', [mark, tildify(ctx.hookPath, home), expands]),
+      WINDOWS_EXPANDS.test(ctx.hookPath) && tr('{0} O caminho do hook ({1}){2} Ponha o FX Intelligence numa pasta sem eles e rode de novo.', [mark, tildify(ctx.hookPath, home), expands]),
       nodeBin && WINDOWS_EXPANDS.test(nodeBin) && tr('{0} O caminho do Node ({1}){2} Use um Node {3}+ numa pasta sem eles (--node <caminho>).', [mark, tildify(nodeBin, home), expands, MIN_NODE_MAJOR]),
     ].filter((line): line is string => typeof line === 'string');
     for (const line of bad) out(line);
@@ -647,7 +647,7 @@ export async function run(opts: RunOptions, ctx: RunContext): Promise<number> {
         const plan = planInstall(read.settings, command, wait);
         const stuck = (plan.action === 'install' ? installState(plan.file, command, wait).duplicates : st.duplicates) ?? [];
         const fixable = st.duplicates.filter((e) => !stuck.includes(e));
-        if (fixable.length) out(tr('! {0}: mais de uma cópia do hook do Habblaud em {1}; rode npm run codex:install para tirar as repetidas', [label, fixable.join(', ')]));
+        if (fixable.length) out(tr('! {0}: mais de uma cópia do hook do FX Intelligence em {1}; rode npm run codex:install para tirar as repetidas', [label, fixable.join(', ')]));
         if (stuck.length) {
           const [first, ...rest] = stuckDuplicates(stuck);
           out(`! ${label}: ${first}`);
@@ -693,7 +693,7 @@ export async function run(opts: RunOptions, ctx: RunContext): Promise<number> {
         for (const c of plan.replaced) replaced.add(c);
       }
       if (plan.action === 'uninstall' && plan.shifted.length) {
-        out(tr('    Hooks de outros apps que vinham depois dos do Habblaud ({0}) mudaram de posição:', [plan.shifted.join(', ')]));
+        out(tr('    Hooks de outros apps que vinham depois dos do FX Intelligence ({0}) mudaram de posição:', [plan.shifted.join(', ')]));
         out(tr('    o Codex vai pedir para aprová-los de novo em /hooks.'));
       }
     } catch (err) {
@@ -720,34 +720,34 @@ export async function run(opts: RunOptions, ctx: RunContext): Promise<number> {
     out(
       cfg
         ? tr('Configuração do hook ({0}): porta {1}, espera {2} s.', [cfgFile, cfg.port ?? DEFAULT_PORT, cfg.permissionTimeoutS ?? DEFAULT_WAIT_S])
-        : tr('Configuração do hook ({0}): não existe (o hook usa HABBLAUD_PORT ou a porta {1} e espera {2} s).', [cfgFile, DEFAULT_PORT, DEFAULT_WAIT_S]),
+        : tr('Configuração do hook ({0}): não existe (o hook usa FX_PORT ou a porta {1} e espera {2} s).', [cfgFile, DEFAULT_PORT, DEFAULT_WAIT_S]),
     );
     const port = cfg?.port ?? opts.port;
     const health = await (ctx.health ?? fetchHealth)(port);
-    if (!health) out(tr('Habblaud em http://127.0.0.1:{0}: fora do ar (com ele parado, os hooks saem na hora e o Codex segue normal).', [port]));
+    if (!health) out(tr('FX Intelligence em http://127.0.0.1:{0}: fora do ar (com ele parado, os hooks saem na hora e o Codex segue normal).', [port]));
     else {
       const events = health.codexEvents ? tr('recebendo os eventos do Codex') : tr('no ar, mas sem a fonte do Codex (os eventos são ignorados)');
-      const perms = health.permissions ? tr('aprovar pelo escritório ligado (com alguma página aberta)') : tr('aprovar pelo escritório desligado (porta exposta na rede ou HABBLAUD_TERMINAL=0)');
-      out(tr('Habblaud em http://127.0.0.1:{0}: {1}; {2}.', [port, events, perms]));
+      const perms = health.permissions ? tr('aprovar pelo escritório ligado (com alguma página aberta)') : tr('aprovar pelo escritório desligado (porta exposta na rede ou FX_TERMINAL=0)');
+      out(tr('FX Intelligence em http://127.0.0.1:{0}: {1}; {2}.', [port, events, perms]));
     }
     out(tr('Confiança: o Codex só roda um hook novo ou alterado depois que você o aprova; confira em /hooks dentro do Codex.'));
   }
   if (opts.command === 'install' && opts.account && !opts.dryRun) {
     // A espera fica num arquivo só, mas o timeout do PermissionRequest fica em cada hooks.json: as outras pastas com o
-    // Habblaud e outra espera cortariam o hook antes da hora.
+    // FX Intelligence e outra espera cortariam o hook antes da hora.
     const behind = found.dirs.filter((d) => {
       if (dirs.includes(d)) return false;
       const r = readSettings(join(d, 'hooks.json'));
       return !('error' in r) && installState(r.settings, command, opts.waitS).outdated.includes('PermissionRequest');
     });
     if (behind.length) {
-      out(tr('! {0}: o Habblaud está lá com outra espera; rode npm run codex:install sem --conta para alinhar.', [behind.map((d) => basename(d)).join(', ')]));
+      out(tr('! {0}: o FX Intelligence está lá com outra espera; rode npm run codex:install sem --conta para alinhar.', [behind.map((d) => basename(d)).join(', ')]));
     }
   }
   if (opts.command === 'install' && approve.size && !opts.dryRun) {
     out('');
-    out(tr('Pronto. Falta um passo: abra o Codex e aprove os hooks do Habblaud em /hooks (o Codex só roda hook novo'));
-    out(tr('ou alterado depois que você aprova). Com o Habblaud aberto no navegador, as sessões do Codex aparecem no'));
+    out(tr('Pronto. Falta um passo: abra o Codex e aprove os hooks do FX Intelligence em /hooks (o Codex só roda hook novo'));
+    out(tr('ou alterado depois que você aprova). Com o FX Intelligence aberto no navegador, as sessões do Codex aparecem no'));
     out(tr('escritório e os pedidos de aprovação esperam sua resposta lá por até {0} s antes de irem para o terminal.', [opts.waitS]));
     if (replaced.size) {
       out(tr('O comando dos hooks mudou (antes: {0}; agora: {1}): o Codex trata hook com', [[...replaced].join('; '), command]));
@@ -757,7 +757,7 @@ export async function run(opts: RunOptions, ctx: RunContext): Promise<number> {
     }
     out(tr('Para desfazer: npm run codex:uninstall'));
   }
-  if (opts.command === 'uninstall' && changed) out(tr('A configuração em ~/.habblaud/codex-hook.json fica (só o hook a lê).'));
+  if (opts.command === 'uninstall' && changed) out(tr('A configuração em ~/.fx-intelligence/codex-hook.json fica (só o hook a lê).'));
   return failures ? 1 : 0;
 }
 

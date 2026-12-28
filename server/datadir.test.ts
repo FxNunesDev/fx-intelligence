@@ -6,7 +6,7 @@
 // produção sem ninguém a pedir: o `createPushService` gera o par e grava-o no primeiro arranque que não encontra
 // chave, e nada no caminho pergunta se aquela pasta é desta corrida.
 //
-// `vitest.config.ts` aponta `HABBLAUD_DATA_DIR` e `HABBLAUD_USAGE_DIR` para uma pasta descartável. Estes dois casos
+// `vitest.config.ts` aponta `FX_DATA_DIR` e `FX_USAGE_DIR` para uma pasta descartável. Estes dois casos
 // falham se essas linhas desaparecerem.
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,7 +15,7 @@ import { loadConfig } from './config';
 
 describe('diretório de dados nos testes', () => {
   it('as duas variáveis apontam para uma pasta descartável', () => {
-    for (const nome of ['HABBLAUD_DATA_DIR', 'HABBLAUD_USAGE_DIR']) {
+    for (const nome of ['FX_DATA_DIR', 'FX_USAGE_DIR']) {
       const dir = process.env[nome];
       expect(dir, `${nome} não está definida`).toBeTruthy();
       expect(dir?.startsWith(tmpdir()), `${nome}=${dir} fora de ${tmpdir()}`).toBe(true);
@@ -25,7 +25,7 @@ describe('diretório de dados nos testes', () => {
   it('o config resolvido não cai no diretório de dados de produção', () => {
     const { dataDir, usageDir } = loadConfig();
     const producao = join(homedir(), '.habblaud');
-    expect(dataDir).toBe(resolve(process.env.HABBLAUD_DATA_DIR ?? ''));
+    expect(dataDir).toBe(resolve(process.env.FX_DATA_DIR ?? ''));
     expect(dataDir.startsWith(producao)).toBe(false);
     expect(usageDir.startsWith(producao)).toBe(false);
   });

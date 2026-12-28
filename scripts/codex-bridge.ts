@@ -1,20 +1,20 @@
-// Auxiliar do Habblaud para as mensagens ao Codex quando o Habblaud roda no Docker. Roda no HOST (Mac), com tsx:
+// Auxiliar do FX Intelligence para as mensagens ao Codex quando o FX Intelligence roda no Docker. Roda no HOST (Mac), com tsx:
 //
 //   npm run codex:bridge     (opções: --port <n>, --once)
 //
 // As mensagens ao Codex entram na sessão por `codex queue --thread <threadId> --message <texto>`, que precisa rodar no
 // Mac (é aqui que estão o Codex e as pastas das contas); no Docker o servidor não alcança o binário. Este processo, a
-// cada 2 s, pergunta ao Habblaud se há mensagens para as sessões do Codex (POST /api/codex/bridge/poll), roda o
+// cada 2 s, pergunta ao FX Intelligence se há mensagens para as sessões do Codex (POST /api/codex/bridge/poll), roda o
 // comando para cada uma, na ordem, com o CODEX_HOME da conta, e confirma o resultado (POST /api/codex/bridge/ack).
-// Enquanto ele roda, o escritório deixa mandar mensagens aos agentes do Codex (o Habblaud o considera presente por até
+// Enquanto ele roda, o escritório deixa mandar mensagens aos agentes do Codex (o FX Intelligence o considera presente por até
 // 10 s depois da última rodada). Fora do Docker não precisa dele: o próprio servidor roda o comando.
 //
-// Binário: HABBLAUD_CODEX_BIN ou `codex` do PATH. Nunca roda o Codex com -c, --enable, --disable nem --no-daemon, e
+// Binário: FX_CODEX_BIN ou `codex` do PATH. Nunca roda o Codex com -c, --enable, --disable nem --no-daemon, e
 // confere cada mensagem antes (id de thread, pasta do Codex que existe). O texto das mensagens nunca vai para a tela.
-// Também começa os agentes novos pedidos no escritório (com HABBLAUD_PTY=1 no Habblaud; anexos gravados em
-// ~/.habblaud/attachments/), lê os arquivos das entregas (só de pastas de projeto conhecidas, da pasta temporária e dos
+// Também começa os agentes novos pedidos no escritório (com FX_PTY=1 no FX Intelligence; anexos gravados em
+// ~/.fx-intelligence/attachments/), lê os arquivos das entregas (só de pastas de projeto conhecidas, da pasta temporária e dos
 // anexos) e transcreve o ditado com o Whisper local (whisper-cli + ffmpeg + modelo; ver server/dictation/whisper.ts).
-// Arquivos e ditado usam rodadas com espera: o Habblaud só responde quando chega trabalho (ou a cada 20 s).
+// Arquivos e ditado usam rodadas com espera: o FX Intelligence só responde quando chega trabalho (ou a cada 20 s).
 // Ctrl+C para parar.
 import { statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -35,12 +35,12 @@ import { readFileSync } from 'node:fs';
 export const DEFAULT_PORT = 4747;
 /** Intervalo entre as rodadas. */
 export const POLL_MS = 2_000;
-/** Pausa mínima entre rodadas com espera (Habblaud antigo, que responde na hora) e depois de uma recusa. */
+/** Pausa mínima entre rodadas com espera (FX Intelligence antigo, que responde na hora) e depois de uma recusa. */
 export const WAIT_ROUND_MIN_MS = 500;
 export const REFUSED_RETRY_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 5_000;
 
-const USAGE = tr('Uso: npm run codex:bridge [-- opções]\n\nEntrega as mensagens do escritório às sessões do Codex quando o Habblaud roda no Docker (deixe rodando no computador).\n\nOpções:\n  --port <n>   porta do Habblaud (padrão: HABBLAUD_PORT ou {0})\n  --once       faz uma rodada só e sai\n  -h, --help   mostra esta ajuda\n\nBinário do Codex: HABBLAUD_CODEX_BIN ou `codex` do PATH.', [DEFAULT_PORT]);
+const USAGE = tr('Uso: npm run codex:bridge [-- opções]\n\nEntrega as mensagens do escritório às sessões do Codex quando o FX Intelligence roda no Docker (deixe rodando no computador).\n\nOpções:\n  --port <n>   porta do FX Intelligence (padrão: FX_PORT ou {0})\n  --once       faz uma rodada só e sai\n  -h, --help   mostra esta ajuda\n\nBinário do Codex: FX_CODEX_BIN ou `codex` do PATH.', [DEFAULT_PORT]);
 
 export interface BridgeMessage {
   id: string;
@@ -68,7 +68,7 @@ function rec(v: unknown): Rec | undefined {
 class FatalError extends Error {}
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): { port: number; once: boolean } | 'help' {
-  const envPort = Number.parseInt(env.HABBLAUD_PORT ?? '', 10);
+  const envPort = Number.parseInt(env.FX_PORT ?? '', 10);
   let port = Number.isInteger(envPort) && envPort > 0 && envPort < 65_536 ? envPort : DEFAULT_PORT;
   let once = false;
   for (let i = 0; i < argv.length; i++) {
@@ -92,7 +92,7 @@ function isDir(p: string): boolean {
 }
 
 /**
- * Confere uma mensagem vinda do Habblaud antes de rodar o comando: id, texto, id de thread (UUID) e uma pasta do
+ * Confere uma mensagem vinda do FX Intelligence antes de rodar o comando: id, texto, id de thread (UUID) e uma pasta do
  * Codex que existe neste computador (nunca uma do Claude Code). Devolve a mensagem ou o motivo da recusa.
  */
 export function checkMessage(raw: unknown): BridgeMessage | { id?: string; error: string } {
@@ -106,7 +106,7 @@ export function checkMessage(raw: unknown): BridgeMessage | { id?: string; error
   return { id, account: typeof r.account === 'string' ? r.account : '', codexHome: resolve(home), thread: r.thread, text: r.text };
 }
 
-/** POST JSON ao Habblaud local; null = fora do ar, tempo esgotado ou resposta ilegível. */
+/** POST JSON ao FX Intelligence local; null = fora do ar, tempo esgotado ou resposta ilegível. */
 export type Post = (path: string, body: unknown) => Promise<{ status: number; json: unknown } | null>;
 
 export function httpPost(port: number, timeoutMs = REQUEST_TIMEOUT_MS): Post {
@@ -114,7 +114,7 @@ export function httpPost(port: number, timeoutMs = REQUEST_TIMEOUT_MS): Post {
     try {
       const res = await fetch(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
-        // O guard do Habblaud exige JSON em todo POST da API (mesmo o corpo vazio da rodada).
+        // O guard do FX Intelligence exige JSON em todo POST da API (mesmo o corpo vazio da rodada).
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
@@ -173,7 +173,7 @@ export async function round(post: Post, run: CodexQueueRunner, log: (line: strin
   return { state: 'ok', results };
 }
 
-/** Anexos de um pedido vindo do Habblaud: nomes seguros, base64 válido, tamanho e quantidade no limite. */
+/** Anexos de um pedido vindo do FX Intelligence: nomes seguros, base64 válido, tamanho e quantidade no limite. */
 export function checkFiles(raw: unknown): Attachment[] | { error: string } {
   if (raw === undefined) return [];
   if (!Array.isArray(raw) || raw.length > ATTACHMENTS_PER_SPAWN) return { error: tr('anexos inválidos') };
@@ -284,7 +284,7 @@ export async function dictationRound(post: Post, transcribe: Transcriber, log: (
   return { state: 'ok', results };
 }
 
-/** Grava os anexos de uma mensagem em ~/.habblaud/attachments/ e, antes, apaga as pastas de anexos antigas. */
+/** Grava os anexos de uma mensagem em ~/.fx-intelligence/attachments/ e, antes, apaga as pastas de anexos antigas. */
 function writeMessageAttachments(id: string, files: readonly Attachment[]): string[] {
   const root = attachmentsRoot();
   pruneAttachments(root);
@@ -297,7 +297,7 @@ function writeMessageAttachments(id: string, files: readonly Attachment[]): stri
  * em /api/host/files/ack. Um pedido com `list: true` é uma pasta de projeto para listar (o `@` da caixa de mensagem):
  * só as que `knownProject` aceita, e volta a lista de caminhos (deliveries/project-files.ts), sem ler arquivo nenhum.
  * Um pedido com `write: true` traz os anexos de uma mensagem da caixa do escritório: são conferidos (checkFiles),
- * gravados em ~/.habblaud/attachments/ e voltam os caminhos; as pastas de anexos com mais de uma semana são apagadas.
+ * gravados em ~/.fx-intelligence/attachments/ e voltam os caminhos; as pastas de anexos com mais de uma semana são apagadas.
  * Nunca lança.
  */
 export async function filesRound(
@@ -310,7 +310,7 @@ export async function filesRound(
     wait?: boolean;
     knownProject?: (root: string) => boolean;
     list?: typeof listProjectFiles;
-    /** Grava os anexos de uma mensagem e devolve os caminhos (padrão: ~/.habblaud/attachments/, com a limpeza das antigas). */
+    /** Grava os anexos de uma mensagem e devolve os caminhos (padrão: ~/.fx-intelligence/attachments/, com a limpeza das antigas). */
     write?: (id: string, files: readonly Attachment[]) => string[];
   } = {},
 ): Promise<RoundResult> {
@@ -389,10 +389,10 @@ async function main(): Promise<void> {
   const log = (line: string) => console.log(`[codex-bridge] ${line}`);
   log(
     bin
-      ? tr('Entregando as mensagens do Habblaud (http://127.0.0.1:{0}) às sessões do Codex com {1}, e começando os agentes novos pedidos no escritório. Ctrl+C para parar.', [parsed.port, bin])
-      : tr('Sem o Codex (codex no PATH ou HABBLAUD_CODEX_BIN): só começo os agentes novos pedidos no Habblaud (http://127.0.0.1:{0}). Ctrl+C para parar.', [parsed.port]),
+      ? tr('Entregando as mensagens do FX Intelligence (http://127.0.0.1:{0}) às sessões do Codex com {1}, e começando os agentes novos pedidos no escritório. Ctrl+C para parar.', [parsed.port, bin])
+      : tr('Sem o Codex (codex no PATH ou FX_CODEX_BIN): só começo os agentes novos pedidos no FX Intelligence (http://127.0.0.1:{0}). Ctrl+C para parar.', [parsed.port]),
   );
-  log(cli ? tr('Agentes novos rodam em segundo plano com {0} --bg (pasta confiável; senão, no app do Claude).', [claudeBin]) : tr('Sem o claude no PATH (ou HABBLAUD_CLAUDE_BIN): agentes novos abrem no app do Claude e esperam o Enter.'));
+  log(cli ? tr('Agentes novos rodam em segundo plano com {0} --bg (pasta confiável; senão, no app do Claude).', [claudeBin]) : tr('Sem o claude no PATH (ou FX_CLAUDE_BIN): agentes novos abrem no app do Claude e esperam o Enter.'));
   const whisper = findWhisper(process.env);
   let transcribe: Transcriber | undefined;
   if ('missing' in whisper) log(tr('Ditado desligado: falta {0}.', [whisper.missing]));
@@ -415,7 +415,7 @@ async function main(): Promise<void> {
     }
   }
   let last = '';
-  // Agentes novos desligados no Habblaud (sem HABBLAUD_PTY=1): pergunta de novo só a cada minuto.
+  // Agentes novos desligados no FX Intelligence (sem FX_PTY=1): pergunta de novo só a cada minuto.
   let spawnRetryAt = 0;
   let spawned: RoundResult = { state: 'ok', results: [] };
   for (;;) {
@@ -426,12 +426,12 @@ async function main(): Promise<void> {
     const r = run ? await round(post, run, log) : spawned;
     const state =
       r.state === 'down'
-        ? tr('Habblaud fora do ar em http://127.0.0.1:{0}; tentando de novo a cada {1} s.', [parsed.port, POLL_MS / 1_000])
+        ? tr('FX Intelligence fora do ar em http://127.0.0.1:{0}; tentando de novo a cada {1} s.', [parsed.port, POLL_MS / 1_000])
         : r.state === 'refused'
-          ? tr('o Habblaud recusou ({0}{1}).', [r.status, r.error ? `: ${r.error}` : ''])
+          ? tr('o FX Intelligence recusou ({0}{1}).', [r.status, r.error ? `: ${r.error}` : ''])
           : run
             ? tr('conectado: os agentes do Codex já recebem mensagens pelo escritório.')
-            : tr('conectado ao Habblaud.');
+            : tr('conectado ao FX Intelligence.');
     if (state !== last) log(state);
     last = state;
     if (parsed.once) {
