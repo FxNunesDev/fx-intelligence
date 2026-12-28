@@ -4,6 +4,7 @@
 // operacional lido após a validação de caminho, com limite de tamanho e sem dados financeiros.
 import type { BigIntStats, Stats } from 'node:fs';
 import { lstat, open, realpath, stat } from 'node:fs/promises';
+import { sameDevice } from '../fs-identity';
 import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 import type {
   AutomationEvidenceReason,
@@ -171,7 +172,7 @@ function identityFromBigStat(info: BigIntStats): EvidenceFileIdentity {
 
 function sameFileIdentity(a: EvidenceFileIdentity | undefined, b: EvidenceFileIdentity | undefined): boolean {
   return !!a && !!b
-    && a.dev === b.dev
+    && sameDevice(a.dev, b.dev)
     && a.ino === b.ino
     && a.sizeBytes === b.sizeBytes
     && a.modifiedAt === b.modifiedAt;

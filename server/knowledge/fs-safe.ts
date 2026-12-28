@@ -1,6 +1,7 @@
 // Leitura de arquivo regular dentro da raiz real sem seguir link/junction e sem reabrir o caminho:
 // valida lstat/realpath antes, abre uma única vez com O_NOFOLLOW quando disponível, confere a
 // identidade do fd contra o lstat anterior e só lê do próprio descritor.
+import { sameDevice } from '../fs-identity';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { isInsideRoot } from './scope';
 
@@ -30,7 +31,7 @@ export function readFileInsideRoot(fullPath: string, rootReal: string, options: 
     if (!opened.isFile()) return undefined;
     // Se o caminho foi trocado por outro arquivo/link/junction entre a validação e o open,
     // a identidade do descritor não bate com o lstat validado.
-    if (opened.dev !== before.dev || opened.ino !== before.ino || opened.size !== before.size) return undefined;
+    if (!sameDevice(opened.dev, before.dev) || opened.ino !== before.ino || opened.size !== before.size) return undefined;
     // Confere também o caminho real depois do open: link/junction para fora do escopo ou da
     // raiz (inclusive para área negada dentro do próprio cofre) é rejeitado.
     const realAfter = realpathSync(fullPath);
