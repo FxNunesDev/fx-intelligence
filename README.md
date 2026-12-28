@@ -7,16 +7,22 @@
   Claude Code, Codex e OpenCode no mesmo escritório virtual, com diretores, limites de custo e aprovação humana.
 </p>
 
-<p align="center"><b>Português</b> · <a href="README.en.md">English</a></p>
+<p align="center"><b>Português</b> · <a href="README.en.md">English</a> · <a href="https://fxnunesdev.github.io/fx-intelligence/">Site</a> · <a href="https://github.com/FxNunesDev/fx-intelligence/discussions">Discussões</a></p>
 
 <p align="center">
   <a href="https://github.com/FxNunesDev/fx-intelligence/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/FxNunesDev/fx-intelligence/actions/workflows/ci.yml/badge.svg" /></a>
   <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-%E2%89%A522.12-5fa04e?logo=node.js&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white" />
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-f08a3c" />
+  <a href="https://github.com/FxNunesDev/fx-intelligence/stargazers"><img alt="Estrelas no GitHub" src="https://img.shields.io/github/stars/FxNunesDev/fx-intelligence?style=social" /></a>
 </p>
 
 ![Escritório do FX Intelligence com salas por computador, agentes trabalhando e um pedido de aprovação](docs/screenshots/fx-escritorio.png)
+
+<p align="center">
+  <img src="docs/screenshots/office.gif" width="640" alt="Animação de uma sala do FX Intelligence: personagens digitando, subagentes e balões de atividade" /><br />
+  <sub>Animação do escritório gerada no modo de demonstração (<code>?mock=1</code>).</sub>
+</p>
 
 ## O problema
 
@@ -122,6 +128,15 @@ npm run build
 
 O CI roda tipos, testes e build no Windows e no Linux. Comece por [ARQUITETURA.md](docs/ARQUITETURA.md), que traz também
 os limites conhecidos, e por [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Apoie o projeto
+
+Se o FX Intelligence economiza seu tempo, deixe uma ⭐ no GitHub — isso ajuda outras pessoas a encontrarem o projeto:
+
+[![Dê uma estrela no GitHub](https://img.shields.io/github/stars/FxNunesDev/fx-intelligence?style=social)](https://github.com/FxNunesDev/fx-intelligence/stargazers)
+
+Dúvidas, ideias e configurações: use as [Discussões](https://github.com/FxNunesDev/fx-intelligence/discussions).
+Encontrou um problema? [Abra uma issue](https://github.com/FxNunesDev/fx-intelligence/issues).
 
 ## Créditos e licença
 

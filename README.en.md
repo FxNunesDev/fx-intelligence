@@ -7,9 +7,14 @@
   Claude Code, Codex and OpenCode in one virtual office, with directors, cost limits and human approval.
 </p>
 
-<p align="center"><a href="README.md">Português</a> · <b>English</b></p>
+<p align="center"><a href="README.md">Português</a> · <b>English</b> · <a href="https://fxnunesdev.github.io/fx-intelligence/">Website</a> · <a href="https://github.com/FxNunesDev/fx-intelligence/discussions">Discussions</a></p>
 
 ![FX Intelligence office with one room per computer, agents at work and an approval request](docs/screenshots/fx-escritorio.png)
+
+<p align="center">
+  <img src="docs/screenshots/office.gif" width="640" alt="Animation of an FX Intelligence room: characters typing, subagents and activity bubbles" /><br />
+  <sub>Office animation rendered in demo mode (<code>?mock=1</code>).</sub>
+</p>
 
 ## What it does
 
@@ -56,6 +61,15 @@ By default the panel only accepts connections from the same computer, and there 
 | `api.deepseek.com` | Your DeepSeek key, to read the balance. Only if it exists in `DEEPSEEK_API_KEY` or in OpenCode | Remove the key |
 | Paired Workers | Task prompts, attachments and answers, over Tailscale | Revoke the Worker |
 | `server.habblaud.com` | [World data](docs/world/privacidade.md), only after you create an account. Third-party service | `FX_WORLD=0` |
+
+## Support the project
+
+If FX Intelligence saves you time, please give it a ⭐ on GitHub — it helps other people find the project:
+
+[![Star FX Intelligence on GitHub](https://img.shields.io/github/stars/FxNunesDev/fx-intelligence?style=social)](https://github.com/FxNunesDev/fx-intelligence/stargazers)
+
+Questions, ideas and setups: use [Discussions](https://github.com/FxNunesDev/fx-intelligence/discussions).
+Found a bug? [Open an issue](https://github.com/FxNunesDev/fx-intelligence/issues).
 
 ## Credits and license
 

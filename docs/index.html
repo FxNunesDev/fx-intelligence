@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FX Intelligence — seus agentes de IA no mesmo escritório</title>
+  <meta name="description" content="Central em pixel art para coordenar Claude Code, Codex e OpenCode em vários computadores Windows, com diretoria, controle de custo, aprovação humana e Workers pela Tailscale." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="FX Intelligence — seus agentes de IA no mesmo escritório" />
+  <meta property="og:description" content="Claude Code, Codex e OpenCode no mesmo escritório virtual, em vários PCs Windows." />
+  <meta property="og:url" content="https://fxnunesdev.github.io/fx-intelligence/" />
+  <meta property="og:image" content="https://fxnunesdev.github.io/fx-intelligence/screenshots/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="screenshots/brand.png" />
+  <style>
+    :root {
+      --bg: #080e1a;
+      --panel: #0e1729;
+      --panel-2: #13203a;
+      --line: #263b63;
+      --text: #eaf1ff;
+      --muted: #9db0d0;
+      --green: #4ade80;
+      --amber: #fbbf24;
+      --blue: #60a5fa;
+      --pixel-shadow: 4px 4px 0 #050914;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(8, 14, 26, 0.92);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(8px);
+    }
+    .nav { display: flex; align-items: center; gap: 18px; padding: 12px 0; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--text); letter-spacing: .3px; }
+    .brand img { width: 34px; height: auto; image-rendering: pixelated; }
+    .nav-links { display: flex; gap: 18px; margin-left: auto; flex-wrap: wrap; font-size: 14px; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .btn {
+      display: inline-block; padding: 10px 16px; border: 2px solid var(--line);
+      background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 14px;
+      box-shadow: var(--pixel-shadow); transition: transform .1s ease;
+    }
+    .btn:hover { transform: translate(-2px, -2px); text-decoration: none; }
+    .btn.primary { background: var(--green); color: #07130a; border-color: #86efac; }
+    .btn.star { background: #1a2438; border-color: #506890; }
+    .hero { padding: 64px 0 42px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 44px; align-items: center; }
+    .kicker { color: var(--green); font-family: Consolas, monospace; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 12px; }
+    h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.08; margin: 0 0 18px; letter-spacing: -1.5px; }
+    .lead { color: var(--muted); font-size: 18px; margin: 0 0 26px; max-width: 560px; }
+    .actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    .hero-shot { border: 2px solid var(--line); background: var(--panel); padding: 8px; box-shadow: 8px 8px 0 #050914; transform: rotate(-1deg); }
+    .hero-shot img { width: 100%; display: block; }
+    .mini-note { color: var(--muted); font-size: 13px; margin-top: 14px; font-family: Consolas, monospace; }
+    section { padding: 44px 0; border-top: 1px solid rgba(38, 59, 99, .55); }
+    h2 { font-size: clamp(24px, 3vw, 34px); margin: 0 0 10px; letter-spacing: -.5px; }
+    .section-lead { color: var(--muted); margin: 0 0 26px; max-width: 720px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .card { background: var(--panel); border: 2px solid var(--line); padding: 20px; box-shadow: var(--pixel-shadow); }
+    .card h3 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .tag { display: inline-block; font-family: Consolas, monospace; font-size: 11px; color: var(--green); margin-bottom: 10px; letter-spacing: 1px; }
+    .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
+    .shots figure { margin: 0; background: var(--panel); border: 2px solid var(--line); padding: 8px; }
+    .shots img { width: 100%; display: block; }
+    .shots figcaption { color: var(--muted); font-size: 13px; padding: 10px 4px 2px; }
+    .demo-gif { margin-top: 20px; text-align: center; }
+    .demo-gif img { max-width: 760px; width: 100%; border: 2px solid var(--line); background: var(--panel); padding: 8px; }
+    .demo-gif figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    pre {
+      background: #050a14; border: 2px solid var(--line); padding: 18px; overflow: auto;
+      font-family: Consolas, "Cascadia Code", monospace; font-size: 14px; color: #d7e6ff;
+      box-shadow: var(--pixel-shadow);
+    }
+    .quick { display: grid; grid-template-columns: 1.15fr .85fr; gap: 24px; align-items: start; }
+    .quick ul { color: var(--muted); padding-left: 20px; margin: 12px 0 0; }
+    .quick li { margin: 7px 0; }
+    .support {
+      background: linear-gradient(135deg, #10213b, #0c1627);
+      border: 2px solid var(--line); box-shadow: var(--pixel-shadow);
+      padding: 28px; display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    }
+    .support p { margin: 6px 0 0; color: var(--muted); max-width: 660px; }
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
+    footer .foot { display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+    footer a { color: var(--muted); }
+    footer a:hover { color: var(--text); }
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding-top: 38px; }
+      .grid, .shots, .quick { grid-template-columns: 1fr; }
+      .hero-shot { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top">
+        <img src="screenshots/brand.png" alt="" />
+        <span>FX Intelligence</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#recursos">Recursos</a>
+        <a href="#telas">Telas</a>
+        <a href="#comecar">Começar</a>
+        <a href="https://github.com/FxNunesDev/fx-intelligence/blob/main/docs/manual/pt-BR.md">Manual</a>
+        <a href="https://github.com/FxNunesDev/fx-intelligence/discussions">Discussões</a>
+        <a href="https://github.com/FxNunesDev/fx-intelligence/blob/main/README.en.md" hreflang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div>
+        <div class="kicker">Claude Code · Codex · OpenCode</div>
+        <h1>Seus agentes de IA, todos no mesmo escritório.</h1>
+        <p class="lead">
+          O FX Intelligence reúne agentes rodando em vários computadores Windows em um escritório virtual em pixel art:
+          veja quem está trabalhando, delegue pelo diretor de cada máquina, acompanhe o custo e aprove o que precisa da sua mão.
+        </p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/FxNunesDev/fx-intelligence">Ver no GitHub</a>
+          <a class="btn" href="#comecar">Rodar em 1 minuto</a>
+          <a class="btn star" href="https://github.com/FxNunesDev/fx-intelligence/stargazers">⭐ Dar uma estrela</a>
+        </div>
+        <div class="mini-note">MIT · Node.js 22.12+ · Windows e Linux · sem telemetria por padrão</div>
+      </div>
+      <div class="hero-shot">
+        <img src="screenshots/fx-escritorio.png" alt="Escritório do FX Intelligence com salas por computador, agentes trabalhando e um pedido de aprovação" />
+      </div>
+    </div>
+
+    <section id="recursos">
+      <div class="wrap">
+        <h2>O que ele faz</h2>
+        <p class="section-lead">
+          Uma central única para quem usa agentes de IA em mais de uma máquina e perde tempo alternando janelas para descobrir
+          quem travou, o que já entregou e quanto custou.
+        </p>
+        <div class="grid">
+          <div class="card">
+            <div class="tag">ESCRITÓRIO</div>
+            <h3>Escritório ao vivo</h3>
+            <p>Cada computador e projeto é uma sala. Cada agente mostra o que está fazendo e avisa quando precisa de você.</p>
+          </div>
+          <div class="card">
+            <div class="tag">DIRETORIA</div>
+            <h3>Um diretor por computador</h3>
+            <p>O diretor recebe o pedido, escolhe o agente certo, delega, encaminha entre máquinas e devolve o relato.</p>
+          </div>
+          <div class="card">
+            <div class="tag">WORKERS</div>
+            <h3>FX Workers pela Tailscale</h3>
+            <p>Execute tarefas em outros PCs Windows com pareamento por máquina e atualização automática quando o Worker está ocioso.</p>
+          </div>
+          <div class="card">
+            <div class="tag">AUTOMAÇÕES</div>
+            <h3>Resultado comprovado</h3>
+            <p>Reúne as tarefas agendadas do Windows e separa “rodou sem erro” de “o resultado foi comprovado”.</p>
+          </div>
+          <div class="card">
+            <div class="tag">CUSTO</div>
+            <h3>Controle de custo</h3>
+            <p>Modelos gratuitos por padrão. Os pagos exigem consentimento explícito, conferido no servidor.</p>
+          </div>
+          <div class="card">
+            <div class="tag">PRIVACIDADE</div>
+            <h3>Local por padrão</h3>
+            <p>O painel escuta só no próprio computador e não tem telemetria. Você decide o que sai da máquina.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="telas">
+      <div class="wrap">
+        <h2>Por dentro</h2>
+        <p class="section-lead">Capturas geradas com dados fictícios pelo modo de demonstração (<code>?mock=1</code>).</p>
+        <div class="shots">
+          <figure>
+            <img src="screenshots/fx-diretoria.png" alt="Painel da Diretoria com um diretor por computador" />
+            <figcaption><strong>Diretoria:</strong> um responsável por computador, com fila, delegação e relato.</figcaption>
+          </figure>
+          <figure>
+            <img src="screenshots/fx-automacoes.png" alt="Painel de Automações com resultado técnico e resultado comprovado" />
+            <figcaption><strong>Automações:</strong> resultado técnico e resultado comprovado lado a lado.</figcaption>
+          </figure>
+        </div>
+        <figure class="demo-gif">
+          <img src="screenshots/office.gif" alt="Animação de uma sala do FX Intelligence: personagens digitando, subagentes e balões de atividade" />
+          <figcaption>Animação do escritório em pixel art — cada personagem é um agente real ou do modo demonstração.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="comecar">
+      <div class="wrap">
+        <h2>Começar</h2>
+        <p class="section-lead">Precisa do Node.js 22.12 ou mais recente.</p>
+        <div class="quick">
+          <div>
+<pre>git clone https://github.com/FxNunesDev/fx-intelligence.git
+cd fx-intelligence
+npm install
+npm run build
+npm start</pre>
+            <p class="mini-note">Abra http://localhost:4747 — ou http://localhost:4747/?mock=1 para conhecer sem usar suas sessões.</p>
+          </div>
+          <div>
+            <div class="card">
+              <div class="tag">TAMBÉM DISPONÍVEL</div>
+              <h3>Plugins, Codex, celular, Docker e temas</h3>
+              <p>
+                O <a href="https://github.com/FxNunesDev/fx-intelligence/blob/main/docs/manual/pt-BR.md">manual completo</a>
+                cobre a instalação dos plugins do Claude Code, o Codex, acesso pelo celular, Docker e temas.
+              </p>
+              <ul>
+                <li>Rode <code>npm run mod:install</code> para instalar os plugins.</li>
+                <li>Use <code>FX_WORLD=0</code> para desligar o cliente do World.</li>
+                <li>Pareie Workers só em máquinas suas, pela Tailscale.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="support">
+          <div>
+            <h2 style="margin:0">Ajude o projeto a crescer</h2>
+            <p>
+              Se o FX Intelligence economiza seu tempo, deixe uma ⭐ no GitHub — isso ajuda outras pessoas a encontrarem o projeto.
+              Dúvidas, ideias e configurações podem ir para as Discussões; bugs e pedidos têm espaço nas issues.
+            </p>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/FxNunesDev/fx-intelligence/stargazers">⭐ Estrela no GitHub</a>
+            <a class="btn" href="https://github.com/FxNunesDev/fx-intelligence/discussions">Discussões</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <div>
+        Desenvolvido por <a href="https://github.com/FxNunesDev">Felipe Nunes</a>. Baseado no
+        <a href="https://github.com/marmottajr/habblaud">Habblaud 1.0.5</a> (MIT), de Márcio Junior — projeto independente,
+        sem vínculo com Anthropic, OpenAI ou OpenCode. <a href="https://github.com/FxNunesDev/fx-intelligence/blob/main/NOTICE.md">Créditos</a>.
+      </div>
+      <div>
+        <a href="https://github.com/FxNunesDev/fx-intelligence">GitHub</a> ·
+        <a href="https://github.com/FxNunesDev/fx-intelligence/releases">Releases</a> ·
+        <a href="https://github.com/FxNunesDev/fx-intelligence/issues">Issues</a> ·
+        <a href="https://github.com/FxNunesDev/fx-intelligence/blob/main/LICENSE">MIT</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
