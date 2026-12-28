@@ -1,5 +1,5 @@
 // O arquivo de inscrições guarda o endereço de push e as chaves de cifra de cada aparelho. Quem o tiver, com a chave
-// privada VAPID, manda notificação para o celular de quem roda o Habblaud: o modo 600 é requisito, não detalhe.
+// privada VAPID, manda notificação para o celular de quem roda o FX Intelligence: o modo 600 é requisito, não detalhe.
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ const KEYS = { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvT
 const ENDPOINT = 'https://web.push.apple.com/abc123456789';
 
 function dir(): string {
-  return mkdtempSync(join(tmpdir(), 'habblaud-push-'));
+  return mkdtempSync(join(tmpdir(), 'fx-intelligence-push-'));
 }
 
 describe('PushStore', () => {

@@ -114,11 +114,15 @@ export class SourceSet {
 
 // ------------------------------------------------------------------ histórico do terminal
 
-/** Sessão do histórico achada: o arquivo da conversa e o parser do terminal para ele. */
+/**
+ * Sessão do histórico achada: o arquivo da conversa e o parser do terminal para ele. Nas sessões do OpenCode
+ * (sem transcript em arquivo), `opencodeSessionId` diz que a conversa vem da API de mensagens do OpenCode.
+ */
 export interface HistorySession {
   path: string;
   /** Parser NOVO a cada chamada (o terminal cria outro quando o arquivo é truncado ou substituído). */
   createParser: () => TerminalParser;
+  opencodeSessionId?: string;
 }
 
 /** Resultado de resolve(): a sessão ou o erro HTTP. */

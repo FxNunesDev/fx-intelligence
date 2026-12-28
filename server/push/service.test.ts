@@ -15,7 +15,7 @@ const ENDPOINT = 'https://web.push.apple.com/abc123456789';
 const TYPE = { id: 'needs-you', label: 'Alguém precisa de você', enabled: true, ttlS: 600, urgency: 'high' } as const;
 
 function dir(): string {
-  return mkdtempSync(join(tmpdir(), 'habblaud-push-'));
+  return mkdtempSync(join(tmpdir(), 'fx-intelligence-push-'));
 }
 
 /**
@@ -44,14 +44,14 @@ describe('loadVapidKeys', () => {
     const d = dir();
     const file = loadVapidKeys(d, {});
     const env = generateVapidKeys();
-    const used = loadVapidKeys(d, { HABBLAUD_PUSH_VAPID_PRIVATE: env.privateKey });
+    const used = loadVapidKeys(d, { FX_PUSH_VAPID_PRIVATE: env.privateKey });
     expect(used.privateKey).toBe(env.privateKey);
     expect(used.publicKey).toBe(env.publicKey);
     expect(used.privateKey).not.toBe(file.privateKey);
   });
 
-  it('HABBLAUD_PUSH=0 desliga o serviço inteiro', () => {
-    expect(createPushService({ dataDir: dir(), env: { HABBLAUD_PUSH: '0' } })).toBeUndefined();
+  it('FX_PUSH=0 desliga o serviço inteiro', () => {
+    expect(createPushService({ dataDir: dir(), env: { FX_PUSH: '0' } })).toBeUndefined();
     expect(createPushService({ dataDir: dir(), env: {} })).toBeTruthy();
   });
 });
@@ -168,17 +168,17 @@ describe('freios', () => {
     const svc = service({ fetch: api.fetch, now: () => t });
     svc.subscribe({ endpoint: ENDPOINT, keys: KEYS });
     svc.subscribe({ endpoint: 'https://web.push.apple.com/outro-aparelho', keys: KEYS });
-    expect((await svc.test(ENDPOINT, { title: 'Habblaud', body: 'Teste' })).sent).toBe(true);
+    expect((await svc.test(ENDPOINT, { title: 'FX Intelligence', body: 'Teste' })).sent).toBe(true);
     expect(api.calls).toHaveLength(1);
     expect(api.calls[0].url).toBe(ENDPOINT);
-    expect((await svc.test(ENDPOINT, { title: 'Habblaud', body: 'Teste' })).status).toBe(429);
+    expect((await svc.test(ENDPOINT, { title: 'FX Intelligence', body: 'Teste' })).status).toBe(429);
     t += TEST_MS + 1;
-    expect((await svc.test(ENDPOINT, { title: 'Habblaud', body: 'Teste' })).sent).toBe(true);
+    expect((await svc.test(ENDPOINT, { title: 'FX Intelligence', body: 'Teste' })).sent).toBe(true);
   });
 
   it('teste para um aparelho que não está inscrito dá 404', async () => {
     const svc = service({ fetch: fakePush().fetch });
-    expect((await svc.test(ENDPOINT, { title: 'Habblaud', body: 'Teste' })).status).toBe(404);
+    expect((await svc.test(ENDPOINT, { title: 'FX Intelligence', body: 'Teste' })).status).toBe(404);
   });
 });
 
@@ -276,8 +276,8 @@ describe('endpoint deformado e anfitrião fora da lista', () => {
     expect(svc.accepts(undefined)).toBe(false);
   });
 
-  it('HABBLAUD_PUSH_HOSTS alarga a lista do serviço', () => {
-    const svc = new PushService(generateVapidKeys(), { dataDir: dir(), env: { HABBLAUD_PUSH_HOSTS: 'push.exemplo.pt' } });
+  it('FX_PUSH_HOSTS alarga a lista do serviço', () => {
+    const svc = new PushService(generateVapidKeys(), { dataDir: dir(), env: { FX_PUSH_HOSTS: 'push.exemplo.pt' } });
     expect(svc.accepts('https://push.exemplo.pt/x')).toBe(true);
     expect(svc.pushHosts).toContain('push.exemplo.pt');
   });
@@ -304,7 +304,7 @@ describe('endpoint deformado e anfitrião fora da lista', () => {
     }) as unknown as typeof globalThis.fetch;
     const svc = service({ fetch });
     svc.subscribe({ endpoint: ENDPOINT, keys: KEYS });
-    const r = await svc.test(ENDPOINT, { title: 'Habblaud', body: 'Teste' });
+    const r = await svc.test(ENDPOINT, { title: 'FX Intelligence', body: 'Teste' });
     expect(r.sent).toBe(false);
     expect(r.status).toBe(302);
     expect(calls).toHaveLength(1);
@@ -577,7 +577,7 @@ describe('loadVapidKeys: rasto da identidade gerada', () => {
     loadVapidKeys(d, {});
     const linhas: string[] = [];
     loadVapidKeys(d, {}, (m) => linhas.push(m));
-    loadVapidKeys(dir(), { HABBLAUD_PUSH_VAPID_PRIVATE: generateVapidKeys().privateKey }, (m) => linhas.push(m));
+    loadVapidKeys(dir(), { FX_PUSH_VAPID_PRIVATE: generateVapidKeys().privateKey }, (m) => linhas.push(m));
     expect(linhas).toEqual([]);
   });
 

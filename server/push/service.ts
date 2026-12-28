@@ -1,7 +1,7 @@
 // Serviço de Web Push: identidade VAPID, tipos de aviso, inscrições e envio com freios.
 //
-// Desligado por padrão: sem HABBLAUD_PUSH_VAPID_PRIVATE e sem `<dataDir>/push-vapid.json`, `createPushService` gera o
-// par na primeira vez — exceto com HABBLAUD_PUSH=0, que devolve undefined e faz as rotas /api/push/* não existirem.
+// Desligado por padrão: sem FX_PUSH_VAPID_PRIVATE e sem `<dataDir>/push-vapid.json`, `createPushService` gera o
+// par na primeira vez — exceto com FX_PUSH=0, que devolve undefined e faz as rotas /api/push/* não existirem.
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tr } from '../../shared/i18n';
@@ -104,8 +104,8 @@ export class PushService {
   ) {
     this.privateKey = keys.privateKey;
     this.publicKey = keys.publicKey;
-    this.subject = deps.env.HABBLAUD_PUSH_CONTACT?.trim() || 'mailto:habblaud@localhost';
-    this.hosts = parsePushHosts(deps.env.HABBLAUD_PUSH_HOSTS);
+    this.subject = deps.env.FX_PUSH_CONTACT?.trim() || 'mailto:fx-intelligence@localhost';
+    this.hosts = parsePushHosts(deps.env.FX_PUSH_HOSTS);
     this.store = new PushStore(deps.dataDir);
     this.store.load();
   }
@@ -279,7 +279,7 @@ export class PushService {
   }
 
   /**
-   * O push único de resumo: "{N} avisos novos no Habblaud", sem dizer de quem nem de quê. Chamado pelo temporizador
+   * O push único de resumo: "{N} avisos novos no FX Intelligence", sem dizer de quem nem de quê. Chamado pelo temporizador
    * da rajada; exposto para o teste não ter de esperar 20 s.
    */
   async flushSummary(): Promise<void> {
@@ -304,7 +304,7 @@ export class PushService {
     this.lastSummaryAt = this.now();
     const subs = this.store.list().filter((s) => types.some((id) => (s.types[id] ?? this.types.get(id)?.enabled ?? false)));
     for (const sub of [...subs]) {
-      await this.deliver(sub, { title: tr('{0} avisos novos no Habblaud', [n]), url: '/?app=1', tag: SUMMARY_TOPIC }, { ttlS: 600, urgency: 'high', topic: SUMMARY_TOPIC });
+      await this.deliver(sub, { title: tr('{0} avisos novos no FX Intelligence', [n]), url: '/?app=1', tag: SUMMARY_TOPIC }, { ttlS: 600, urgency: 'high', topic: SUMMARY_TOPIC });
     }
   }
 
@@ -361,10 +361,10 @@ function truthy(v: string | undefined): boolean {
  *
  * O `log` recebe uma linha quando o par é **gerado agora**, com o caminho onde ficou. A gravação é silenciosa por
  * desenho, e um arranque fora do lugar (um clone de desenvolvimento sem a variável de ambiente, apontado ao mesmo
- * `~/.habblaud` do arranque de verdade) deixava uma identidade de push naquela pasta sem rasto de onde vinha.
+ * `~/.fx-intelligence` do arranque de verdade) deixava uma identidade de push naquela pasta sem rasto de onde vinha.
  */
 export function loadVapidKeys(dataDir: string, env: NodeJS.ProcessEnv, log?: (msg: string) => void): { privateKey: string; publicKey: string } {
-  const fromEnv = env.HABBLAUD_PUSH_VAPID_PRIVATE?.trim();
+  const fromEnv = env.FX_PUSH_VAPID_PRIVATE?.trim();
   if (fromEnv) return { privateKey: fromEnv, publicKey: publicFromPrivate(fromEnv) };
   const file = join(dataDir, KEY_FILE);
   try {
@@ -380,13 +380,13 @@ export function loadVapidKeys(dataDir: string, env: NodeJS.ProcessEnv, log?: (ms
   chmodSync(file, FILE_MODE);
   // Caminho, nunca a chave. Quem vê esta linha num arranque que não devia persistir identidade nenhuma sabe logo
   // qual o ficheiro a apagar, e de que arranque ele nasceu.
-  log?.(`push: identidade nova gerada e gravada em ${file} (nem HABBLAUD_PUSH_VAPID_PRIVATE nem ficheiro anterior)`);
+  log?.(`push: identidade nova gerada e gravada em ${file} (nem FX_PUSH_VAPID_PRIVATE nem ficheiro anterior)`);
   return keys;
 }
 
-/** O serviço, ou undefined com HABBLAUD_PUSH=0 (aí nenhuma rota /api/push/* existe). */
+/** O serviço, ou undefined com FX_PUSH=0 (aí nenhuma rota /api/push/* existe). */
 export function createPushService(deps: PushServiceDeps): PushService | undefined {
-  const flag = deps.env.HABBLAUD_PUSH?.trim();
+  const flag = deps.env.FX_PUSH?.trim();
   if (flag && !truthy(flag)) return undefined;
   try {
     return new PushService(loadVapidKeys(deps.dataDir, deps.env, deps.log), deps);

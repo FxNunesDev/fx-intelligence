@@ -119,7 +119,7 @@ describe('ClaudeWatcher', () => {
 
   it('sessão do Claude Code do Windows (vista pelo WSL): sala no caminho montado e transcript na pasta do Windows', () => {
     c.watcher.stop();
-    // O cenário é o Habblaud no WSL. No runner Windows a sessão win32 é local, então o teste declara a plataforma linux.
+    // O cenário é o FX Intelligence no WSL. No runner Windows a sessão win32 é local, então o teste declara a plataforma linux.
     c = setup({ platform: 'linux' });
     const winCwd = 'C:\\Users\\Fulano\\loja';
     writeLines(join(c.dir, 'projects', encodeCwd(winCwd), 'sess-w.jsonl'), [L.raw('ai-title', { aiTitle: 'Loja no Windows' })]);
@@ -227,7 +227,7 @@ describe('ClaudeWatcher', () => {
         'Prompt anterior', 'Prompt posterior',
       ]);
       expect(c.agent(id)!.activity?.detail).toBe('Prompt posterior');
-      expect(warn).toHaveBeenCalledWith(`[habblaud] Linha do transcript de ${id} ignorada: Cannot convert object to primitive value`);
+      expect(warn).toHaveBeenCalledWith(`[fx-intelligence] Linha do transcript de ${id} ignorada: Cannot convert object to primitive value`);
       expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       setQuiet(true);

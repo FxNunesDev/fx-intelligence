@@ -26,6 +26,12 @@ export class FakeOpenCode {
   readonly sessions = new Map<string, FakeSession>();
   /** Sessões com um turno rodando (GET /api/session/active). */
   readonly active = new Set<string>();
+  /** Credenciais devolvidas por GET /api/credential (ex.: chave deepseek para o saldo). */
+  readonly credentials: Array<{ id?: string; integrationID: string; active?: boolean; value?: Record<string, unknown> }> = [];
+  /** Respostas de permissão recebidas (POST .../permission/:requestID/reply). */
+  readonly permissionReplies: Array<{ sessionId: string; requestId: string; body: unknown }> = [];
+  /** Mensagens por sessão (GET /api/session/:id/message), para o terminal/testes. */
+  readonly messages = new Map<string, unknown[]>();
   private readonly streams = new Set<ServerResponse>();
   private server: Server | null = null;
   private eventSeq = 0;
@@ -99,7 +105,20 @@ export class FakeOpenCode {
     if (this.opts.password !== undefined && auth !== this.expectedAuth()) {
       return this.json(res, 401, { _tag: 'UnauthorizedError', message: 'Unauthorized' });
     }
+    const replyRoute = /^\/api\/session\/([^/]+)\/permission\/([^/]+)\/reply$/.exec(url.pathname);
+    if (replyRoute && req.method === 'POST') {
+      let raw = '';
+      req.on('data', (chunk) => { raw += String(chunk); });
+      req.on('end', () => {
+        let body: unknown;
+        try { body = JSON.parse(raw || '{}'); } catch { body = raw; }
+        this.permissionReplies.push({ sessionId: decodeURIComponent(replyRoute[1]), requestId: decodeURIComponent(replyRoute[2]), body });
+        this.json(res, 200, { ok: true });
+      });
+      return;
+    }
     if (req.method !== 'GET') return this.json(res, 405, { message: 'método não permitido nesta fixture' });
+    if (url.pathname === '/api/credential') return this.json(res, 200, { data: this.credentials });
     if (url.pathname === '/api/info') return this.json(res, 200, { version: this.opts.version ?? '2.1.0', pid: 1, urls: [this.url], paths: { tmp: '/tmp' } });
     if (url.pathname === '/api/event') return this.openStream(res);
     if (url.pathname === '/api/session/active') {
@@ -111,6 +130,8 @@ export class FakeOpenCode {
       const data = [...this.sessions.values()].sort((a, b) => b.updated - a.updated).slice(0, limit).map((s) => this.info(s));
       return this.json(res, 200, { data, cursor: { previous: null, next: null } });
     }
+    const msg = /^\/api\/session\/([^/]+)\/message$/.exec(url.pathname);
+    if (msg) return this.json(res, 200, { data: this.messages.get(decodeURIComponent(msg[1])) ?? [] });
     const m = /^\/api\/session\/([^/]+)$/.exec(url.pathname);
     if (m) {
       const s = this.sessions.get(decodeURIComponent(m[1]));

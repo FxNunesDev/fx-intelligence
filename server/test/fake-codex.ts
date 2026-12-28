@@ -7,6 +7,7 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CODEX_BIN_NAME } from '../messages/codex';
+import { CODEX_HOST_NAME } from '../codex/bin';
 
 /**
  * O binário falso roda aqui? Ele é um script com shebang, e no Windows o execFile (sem shell) só roda .exe: lá os testes
@@ -41,6 +42,8 @@ export function writeFakeCodex(dir: string): string {
   const bin = join(dir, CODEX_BIN_NAME);
   writeFileSync(bin, SCRIPT);
   chmodSync(bin, 0o755);
+  // O resolvedor no Windows exige o host do Code Mode ao lado do executável automático.
+  if (process.platform === 'win32') writeFileSync(join(dir, CODEX_HOST_NAME), '');
   return bin;
 }
 

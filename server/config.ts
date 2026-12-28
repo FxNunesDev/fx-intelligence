@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { discoverObservedClaudeDirs } from './accounts/detect';
 import { parseAllowedHosts } from './http/guard';
 import { parseRemoteConfig, type RemoteConfig } from './http/remote';
+import { parseKnowledgeConfig, type KnowledgeConfig } from './knowledge/config';
+import { parseSpecialistsConfig, type SpecialistsConfig } from './specialists/config';
+import { parseMeetingsConfig, type MeetingsConfig } from './meetings/config';
+import { parseProjectCatalogConfig, type ProjectCatalogConfig } from './projects/catalog-config';
+import { parseProjectIntegrationConfig, type ProjectIntegrationConfig } from './projects/integration-config';
 import { parseGithubRepo } from './updates/checker';
 import { tr } from '../shared/i18n';
 
@@ -20,51 +25,53 @@ export interface ServerConfig {
   /** Rodando dentro de um container (PIDs do registro são do host: não dá para checá-los). */
   inDocker: boolean;
   home: string;
-  /** Config dirs do Claude Code observados (um por conta). */
+  /** Config dirs do Claude Code observados (um por conta). Vazio com FX_CLAUDE=0. */
   claudeDirs: string[];
-  /** Onde o Habblaud guarda o próprio estado (nomes persistidos). */
+  /** Observa o Claude Code (FX_CLAUDE=0 desliga a fonte, as contas e o "Novo agente"; o resto continua). */
+  claude: boolean;
+  /** Onde o FX Intelligence guarda o próprio estado (nomes persistidos). */
   dataDir: string;
   /**
    * Pasta com o uso capturado pelo statusline do Claude Code (scripts/statusline-tap.mjs):
-   * HABBLAUD_USAGE_DIR ou ~/.habblaud/usage. No Docker, o docker-up monta essa pasta em /usage.
+   * FX_USAGE_DIR ou ~/.fx-intelligence/usage. No Docker, o docker-up monta essa pasta em /usage.
    */
   usageDir: string;
-  /** Nomes extras aceitos no cabeçalho Host/Origin (HABBLAUD_ALLOWED_HOSTS); localhost e IPs sempre valem. */
+  /** Nomes extras aceitos no cabeçalho Host/Origin (FX_ALLOWED_HOSTS); localhost e IPs sempre valem. */
   allowedHosts: Set<string>;
   /**
-   * Terminal (GET /api/agents/:id/terminal) ligado: só com bind local, isto é, com o Habblaud acessível apenas
+   * Terminal (GET /api/agents/:id/terminal) ligado: só com bind local, isto é, com o FX Intelligence acessível apenas
    * pelo próprio computador (ver terminalOffReason). É a trava de tudo o que mostra ou age sobre as sessões.
    */
   terminal: boolean;
   /**
-   * Mensagens pelo escritório (POST /api/messages e a caixa de entrada do plugin habblaud-mensagens) ligadas: a
-   * trava do terminal e HABBLAUD_MENSAGENS sem desligar (ver messagesOffReason).
+   * Mensagens pelo escritório (POST /api/messages e a caixa de entrada do plugin fx-intelligence-mensagens) ligadas: a
+   * trava do terminal e FX_MENSAGENS sem desligar (ver messagesOffReason).
    */
   messages: boolean;
-  /** Grava a linha do tempo do escritório para o timelapse (<dataDir>/timeline); HABBLAUD_TIMELINE=0 desliga. */
+  /** Grava a linha do tempo do escritório para o timelapse (<dataDir>/timeline); FX_TIMELINE=0 desliga. */
   timeline: boolean;
-  /** Nomeia cada sala com o título da sessão do agente principal, em vez do nome da pasta; HABBLAUD_ROOM_TITLES=1 liga. */
+  /** Nomeia cada sala com o título da sessão do agente principal, em vez do nome da pasta; FX_ROOM_TITLES=1 liga. */
   roomTitles: boolean;
   /** Raiz do projeto (onde fica o package.json); serve dist/client a partir daqui. */
   rootDir: string;
   version: string;
   /** Repositório no GitHub ("dono/nome", do campo `repository` do package.json) onde saem as versões novas. */
   repo?: string;
-  /** Consulta o GitHub atrás de versão nova (server/updates/checker.ts); HABBLAUD_UPDATE_CHECK=0 desliga. */
+  /** Consulta o GitHub atrás de versão nova (server/updates/checker.ts); FX_UPDATE_CHECK=0 desliga. */
   updateCheck: boolean;
-  /** Observa as sessões do Codex (sources/codex/); HABBLAUD_CODEX=0 desliga. */
+  /** Observa as sessões do Codex (sources/codex/); FX_CODEX=0 desliga. */
   codex: boolean;
-  /** Servidor do OpenCode observado (sources/opencode/); ausente = desligada (sem HABBLAUD_OPENCODE_URL). */
+  /** Servidor do OpenCode observado (sources/opencode/); ausente = desligada (sem FX_OPENCODE_URL). */
   opencode?: OpenCodeConfig;
   /** Por que a fonte do OpenCode ficou desligada com a configuração errada (vai para o log ao iniciar). */
   opencodeWarning?: string;
-  /** Aceita agentes externos (POST /api/external/events, sources/external/); HABBLAUD_EXTERNAL=0 desliga. */
+  /** Aceita agentes externos (POST /api/external/events, sources/external/); FX_EXTERNAL=0 desliga. */
   external: boolean;
-  /** Minutos sem eventos até um agente externo sair sozinho (HABBLAUD_EXTERNAL_TTL; padrão 30). */
+  /** Minutos sem eventos até um agente externo sair sozinho (FX_EXTERNAL_TTL; padrão 30). */
   externalTtlMin?: number;
   /**
    * Canal paralelo de aprovação do Codex (sources/codex/appserver/service.ts: junta-se ao daemon do app-server que o
-   * TUI já subiu): o Codex ligado, fora do Docker, a trava do terminal e HABBLAUD_CODEX_APPSERVER sem desligar (ver
+   * TUI já subiu): o Codex ligado, fora do Docker, a trava do terminal e FX_CODEX_APPSERVER sem desligar (ver
    * codexAppServerOffReason).
    */
   codexAppServer: boolean;
@@ -72,56 +79,95 @@ export interface ServerConfig {
   remote?: RemoteConfig;
   /** Por que o acesso remoto ficou desligado quando as variáveis estão incompletas. */
   remoteWarning?: string;
-  /** Habblaud World (server/world/): conta, personagem e, nas próximas fases, o prédio no mundo. */
+  /** FX World (server/world/): conta, personagem e, nas próximas fases, o prédio no mundo. */
   world: WorldConfig;
+  /** Conhecimento Obsidian local (server/knowledge/): desligado por padrão. */
+  knowledge: KnowledgeConfig;
+  /** Especialistas sob demanda (server/specialists/): desligados por padrão. */
+  specialists: SpecialistsConfig;
+  /** Sala de Reunião (server/meetings/): desligada por padrão. */
+  meetings: MeetingsConfig;
+  /** Cadastro Central de Projetos (server/projects/): desligado por padrão. */
+  projectCatalog: ProjectCatalogConfig;
+  /** Integração do catálogo com Diretores/Especialistas: desligada por padrão. */
+  projectIntegration: ProjectIntegrationConfig;
 }
 
 export interface WorldConfig {
-  /** HABBLAUD_WORLD diferente de 0 (false, off, no): as rotas /api/world/* existem e a interface mostra a seção. */
+  /** FX_WORLD diferente de 0 (false, off, no): as rotas /api/world/* existem e a interface mostra a seção. */
   enabled: boolean;
   /**
-   * Base HTTP(S) do servidor do mundo, sem barra no fim (de HABBLAUD_WORLD_URL ou, sem ela, DEFAULT_WORLD_URL;
-   * `wss://` vira `https://`). Ausente = HABBLAUD_WORLD_URL recusada (`warning` diz por quê): o recurso fica desligado
+   * Base HTTP(S) do servidor do mundo, sem barra no fim (de FX_WORLD_URL ou, sem ela, DEFAULT_WORLD_URL;
+   * `wss://` vira `https://`). Ausente = FX_WORLD_URL recusada (`warning` diz por quê): o recurso fica desligado
    * e nada sai do computador. O WebSocket é a mesma origem com /v1/socket.
    */
   url?: string;
-  /** A URL veio do padrão (HABBLAUD_WORLD_URL ausente ou vazia). */
+  /** A URL veio do padrão (FX_WORLD_URL ausente ou vazia). */
   defaultUrl?: true;
   /**
-   * `--dev` ou HABBLAUD_WORLD_DEV=1: aceita também `http://` e `ws://` para 127.0.0.1 e host.docker.internal (servidor do
-   * mundo local; do container do Habblaud, o host é host.docker.internal).
+   * `--dev` ou FX_WORLD_DEV=1: aceita também `http://` e `ws://` para 127.0.0.1 e host.docker.internal (servidor do
+   * mundo local; do container do FX Intelligence, o host é host.docker.internal).
    */
   dev: boolean;
-  /** Por que HABBLAUD_WORLD_URL foi recusada (vai para o log ao iniciar). */
+  /** Por que FX_WORLD_URL foi recusada (vai para o log ao iniciar). */
   warning?: string;
 }
 
 export interface OpenCodeConfig {
-  /** Origem do servidor (HABBLAUD_OPENCODE_URL, sem barra no fim), ex.: http://127.0.0.1:4096. */
+  /** Origem do servidor (FX_OPENCODE_URL, sem barra no fim), ex.: http://127.0.0.1:4096. */
   url: string;
-  /** Senha do basic auth (usuário `opencode`): do arquivo de HABBLAUD_OPENCODE_PASSWORD_FILE ou de HABBLAUD_OPENCODE_PASSWORD. */
+  /** Senha do basic auth (usuário `opencode`): do arquivo de FX_OPENCODE_PASSWORD_FILE ou de FX_OPENCODE_PASSWORD. */
   password?: string;
 }
 
 /**
- * A fonte do OpenCode só liga com HABBLAUD_OPENCODE_URL (origem http(s), sem usuário, caminho nem parâmetros). A senha
- * vem do arquivo HABBLAUD_OPENCODE_PASSWORD_FILE (preferido) ou da variável HABBLAUD_OPENCODE_PASSWORD. Arquivo ilegível
- * desliga a fonte (nunca tenta sem a senha que o servidor pediu).
+ * Servidor OpenCode local (o mesmo que a interface do OpenCode usa): o estado fica em
+ * `~/.local/state/opencode/service.json` (ou `$XDG_STATE_HOME/opencode/service.json`) com `url` e `password`.
+ * É a única forma de enxergar a conversa aberta nesta máquina sem configurar porta/senha à mão.
+ * Se o arquivo não existir, a fonte continua desligada (comportamento antigo).
+ */
+function localOpenCodeService(env: NodeJS.ProcessEnv): OpenCodeConfig | undefined {
+  const base = env.XDG_STATE_HOME?.trim();
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim();
+  if (!base && !home) return undefined;
+  const stateDir = base || join(home!, '.local', 'state');
+  const file = join(stateDir, 'opencode', 'service.json');
+  if (!existsSync(file)) return undefined;
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { url?: unknown; password?: unknown };
+    if (typeof raw.url !== 'string') return undefined;
+    const url = new URL(raw.url);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
+    const password = typeof raw.password === 'string' ? raw.password.trim() : '';
+    return { url: url.origin, ...(password ? { password } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A fonte do OpenCode liga com FX_OPENCODE_URL (origem http(s), sem usuário, caminho nem parâmetros) ou, se ela
+ * não for informada, com o servidor OpenCode local detectado em service.json. A senha explícita vem do arquivo
+ * FX_OPENCODE_PASSWORD_FILE (preferido) ou da variável FX_OPENCODE_PASSWORD. Arquivo ilegível desliga a
+ * fonte (nunca tenta sem a senha que o servidor pediu).
  */
 export function parseOpenCodeConfig(env: NodeJS.ProcessEnv): { config?: OpenCodeConfig; warning?: string } {
-  const raw = env.HABBLAUD_OPENCODE_URL?.trim();
-  if (!raw) return {};
+  const raw = env.FX_OPENCODE_URL?.trim();
+  if (!raw) {
+    const local = localOpenCodeService(env);
+    return local ? { config: local } : {};
+  }
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    return { warning: tr('HABBLAUD_OPENCODE_URL recusada: não é uma URL. OpenCode desligado.') };
+    return { warning: tr('FX_OPENCODE_URL recusada: não é uma URL. OpenCode desligado.') };
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { warning: tr('HABBLAUD_OPENCODE_URL recusada: use http:// ou https://. OpenCode desligado.') };
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { warning: tr('FX_OPENCODE_URL recusada: use http:// ou https://. OpenCode desligado.') };
   if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
-    return { warning: tr('HABBLAUD_OPENCODE_URL recusada: só a origem (http://127.0.0.1:4096), sem usuário, caminho nem parâmetros. OpenCode desligado.') };
+    return { warning: tr('FX_OPENCODE_URL recusada: só a origem (http://127.0.0.1:4096), sem usuário, caminho nem parâmetros. OpenCode desligado.') };
   }
-  const file = env.HABBLAUD_OPENCODE_PASSWORD_FILE?.trim();
+  const file = env.FX_OPENCODE_PASSWORD_FILE?.trim();
   let password: string | undefined;
   if (file) {
     try {
@@ -129,15 +175,15 @@ export function parseOpenCodeConfig(env: NodeJS.ProcessEnv): { config?: OpenCode
       password = readFileSync(path, 'utf8').trim() || undefined;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code ?? tr('erro de leitura');
-      return { warning: tr('HABBLAUD_OPENCODE_PASSWORD_FILE não pôde ser lido ({0}). OpenCode desligado.', [code]) };
+      return { warning: tr('FX_OPENCODE_PASSWORD_FILE não pôde ser lido ({0}). OpenCode desligado.', [code]) };
     }
   } else {
-    password = env.HABBLAUD_OPENCODE_PASSWORD?.trim() || undefined;
+    password = env.FX_OPENCODE_PASSWORD?.trim() || undefined;
   }
   return { config: { url: url.origin, ...(password ? { password } : {}) } };
 }
 
-/** HABBLAUD_EXTERNAL_TTL: minutos (inteiro de 1 a 1440); inválido ou ausente = o padrão da fonte. */
+/** FX_EXTERNAL_TTL: minutos (inteiro de 1 a 1440); inválido ou ausente = o padrão da fonte. */
 export function externalTtlOf(v: string | undefined): number | undefined {
   const n = Number.parseInt(v?.trim() ?? '', 10);
   return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : undefined;
@@ -155,7 +201,7 @@ export function findRoot(from: string): string {
     if (existsSync(pkg)) {
       try {
         const name = (JSON.parse(readFileSync(pkg, 'utf8')) as { name?: unknown }).name;
-        if (name === 'habblaud') return dir;
+        if (name === 'habblaud' || name === 'fx-control-center' || name === 'fx-intelligence') return dir;
       } catch {
         // package.json ilegível: continua subindo
       }
@@ -178,7 +224,7 @@ function readPackage(rootDir: string): { version: string; repo?: string } {
 }
 
 export function detectDocker(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.HABBLAUD_IN_DOCKER !== undefined) return isTruthy(env.HABBLAUD_IN_DOCKER);
+  if (env.FX_IN_DOCKER !== undefined) return isTruthy(env.FX_IN_DOCKER);
   return existsSync('/.dockerenv');
 }
 
@@ -203,55 +249,55 @@ export function isLoopbackBind(value: string | undefined): boolean {
 
 /**
  * Por que o terminal fica desligado (undefined = ligado). Os transcripts têm a conversa inteira, então ele
- * só liga quando o Habblaud não fica exposto além do próprio computador:
- * - Node: o HABBLAUD_HOST precisa ser loopback;
+ * só liga quando o FX Intelligence não fica exposto além do próprio computador:
+ * - Node: o FX_HOST precisa ser loopback;
  * - Docker: o processo sempre escuta em 0.0.0.0 dentro do container e quem decide a exposição é a porta
- *   publicada no host, HABBLAUD_BIND (o docker-compose.yml repassa o mesmo valor ao container). Ausente
+ *   publicada no host, FX_BIND (o docker-compose.yml repassa o mesmo valor ao container). Ausente
  *   ou vazia = desligado: sem ela não dá para saber se a porta está exposta.
- * HABBLAUD_TERMINAL com qualquer valor que não seja "ligado" (0, false, off...) desliga; não existe forma
+ * FX_TERMINAL com qualquer valor que não seja "ligado" (0, false, off...) desliga; não existe forma
  * de ligar com a porta exposta.
  */
 export function terminalOffReason(env: NodeJS.ProcessEnv, host: string, inDocker: boolean): string | undefined {
-  const flag = env.HABBLAUD_TERMINAL?.trim();
-  if (flag && !isTruthy(flag)) return `HABBLAUD_TERMINAL=${flag}`;
+  const flag = env.FX_TERMINAL?.trim();
+  if (flag && !isTruthy(flag)) return `FX_TERMINAL=${flag}`;
   if (inDocker) {
-    const bind = env.HABBLAUD_BIND?.trim();
-    if (!bind) return tr('HABBLAUD_BIND não chegou ao container, então a porta pode estar exposta na rede');
-    return isLoopbackBind(bind) ? undefined : tr('a porta está exposta na rede: HABBLAUD_BIND={0}', [bind]);
+    const bind = env.FX_BIND?.trim();
+    if (!bind) return tr('FX_BIND não chegou ao container, então a porta pode estar exposta na rede');
+    return isLoopbackBind(bind) ? undefined : tr('a porta está exposta na rede: FX_BIND={0}', [bind]);
   }
-  return isLoopbackBind(host) ? undefined : tr('a porta está exposta na rede: HABBLAUD_HOST={0}', [host]);
+  return isLoopbackBind(host) ? undefined : tr('a porta está exposta na rede: FX_HOST={0}', [host]);
 }
 
 /**
  * Por que as mensagens pelo escritório ficam desligadas (undefined = ligadas). Elas entram na sessão como se você
- * as tivesse digitado, então seguem a trava do terminal; HABBLAUD_MENSAGENS com qualquer valor que não seja
+ * as tivesse digitado, então seguem a trava do terminal; FX_MENSAGENS com qualquer valor que não seja
  * "ligado" (0, false, off, no...) desliga só elas.
  */
 export function messagesOffReason(env: NodeJS.ProcessEnv, host: string, inDocker: boolean): string | undefined {
-  const flag = env.HABBLAUD_MENSAGENS?.trim();
-  if (flag && !isTruthy(flag)) return `HABBLAUD_MENSAGENS=${flag}`;
+  const flag = env.FX_MENSAGENS?.trim();
+  if (flag && !isTruthy(flag)) return `FX_MENSAGENS=${flag}`;
   const terminal = terminalOffReason(env, host, inDocker);
   return terminal ? tr('mesma trava do terminal: {0}', [terminal]) : undefined;
 }
 
 /**
  * Por que o canal paralelo de aprovação do Codex fica desligado (undefined = ligado). Ele responde pedidos do codex no
- * terminal, então segue a trava do terminal; no Docker o daemon (socket AF_UNIX do host) não é alcançável; HABBLAUD_CODEX
- * ou HABBLAUD_CODEX_APPSERVER com qualquer valor que não seja "ligado" (0, false, off...) desliga.
+ * terminal, então segue a trava do terminal; no Docker o daemon (socket AF_UNIX do host) não é alcançável; FX_CODEX
+ * ou FX_CODEX_APPSERVER com qualquer valor que não seja "ligado" (0, false, off...) desliga.
  */
 export function codexAppServerOffReason(env: NodeJS.ProcessEnv, host: string, inDocker: boolean): string | undefined {
-  const codex = env.HABBLAUD_CODEX?.trim();
-  if (codex && !isTruthy(codex)) return `HABBLAUD_CODEX=${codex}`;
-  const flag = env.HABBLAUD_CODEX_APPSERVER?.trim();
-  if (flag && !isTruthy(flag)) return `HABBLAUD_CODEX_APPSERVER=${flag}`;
+  const codex = env.FX_CODEX?.trim();
+  if (codex && !isTruthy(codex)) return `FX_CODEX=${codex}`;
+  const flag = env.FX_CODEX_APPSERVER?.trim();
+  if (flag && !isTruthy(flag)) return `FX_CODEX_APPSERVER=${flag}`;
   if (inDocker) return tr('no Docker o daemon do Codex (no host) não é alcançável');
   const terminal = terminalOffReason(env, host, inDocker);
   return terminal ? tr('mesma trava do terminal: {0}', [terminal]) : undefined;
 }
 
 /**
- * O servidor do Habblaud World quando HABBLAUD_WORLD_URL está ausente ou vazia: o World vem ligado por padrão, mas nada
- * sai do computador antes de a pessoa criar a conta e entrar (server/world/service.ts). HABBLAUD_WORLD=0 desliga tudo.
+ * O servidor do FX World quando FX_WORLD_URL está ausente ou vazia: o World vem ligado por padrão, mas nada
+ * sai do computador antes de a pessoa criar a conta e entrar (server/world/service.ts). FX_WORLD=0 desliga tudo.
  */
 export const DEFAULT_WORLD_URL = 'https://server.habblaud.com';
 
@@ -259,24 +305,24 @@ export const DEFAULT_WORLD_URL = 'https://server.habblaud.com';
 const LOCAL_WORLD_HOSTS: readonly string[] = ['127.0.0.1', 'host.docker.internal'];
 
 /**
- * Habblaud World a partir do ambiente. Sem HABBLAUD_WORLD_URL, DEFAULT_WORLD_URL. A URL só vale com `https://` ou
+ * FX World a partir do ambiente. Sem FX_WORLD_URL, DEFAULT_WORLD_URL. A URL só vale com `https://` ou
  * `wss://` (o token do dispositivo nunca anda sem TLS); `http://` e `ws://` só no modo de desenvolvimento e só para
  * 127.0.0.1 ou host.docker.internal (o servidor do mundo rodando no próprio computador, visto de fora ou de dentro do
  * Docker). Nada de caminho, usuário, senha ou parâmetros: só o endereço do servidor. Uma URL definida e recusada não
  * cai no padrão: o recurso fica desligado, com o motivo em `warning`.
  */
 export function parseWorldConfig(env: NodeJS.ProcessEnv, argv: string[]): WorldConfig {
-  const flag = env.HABBLAUD_WORLD?.trim();
+  const flag = env.FX_WORLD?.trim();
   const enabled = !flag || isTruthy(flag);
-  const dev = argv.includes('--dev') || isTruthy(env.HABBLAUD_WORLD_DEV);
+  const dev = argv.includes('--dev') || isTruthy(env.FX_WORLD_DEV);
   if (!enabled) return { enabled, dev };
-  const raw = env.HABBLAUD_WORLD_URL?.trim();
+  const raw = env.FX_WORLD_URL?.trim();
   if (!raw) return { enabled, dev, url: DEFAULT_WORLD_URL, defaultUrl: true };
   let u: URL;
   try {
     u = new URL(raw);
   } catch {
-    return { enabled, dev, warning: tr('HABBLAUD_WORLD_URL não é um endereço válido') };
+    return { enabled, dev, warning: tr('FX_WORLD_URL não é um endereço válido') };
   }
   const secure = u.protocol === 'https:' || u.protocol === 'wss:';
   const local = (u.protocol === 'http:' || u.protocol === 'ws:') && LOCAL_WORLD_HOSTS.includes(u.hostname);
@@ -285,12 +331,12 @@ export function parseWorldConfig(env: NodeJS.ProcessEnv, argv: string[]): WorldC
       enabled,
       dev,
       warning: local
-        ? tr('HABBLAUD_WORLD_URL com http:// (127.0.0.1 ou host.docker.internal) só vale no modo de desenvolvimento (--dev ou HABBLAUD_WORLD_DEV=1)')
-        : tr('HABBLAUD_WORLD_URL precisa começar com https:// ou wss://'),
+        ? tr('FX_WORLD_URL com http:// (127.0.0.1 ou host.docker.internal) só vale no modo de desenvolvimento (--dev ou FX_WORLD_DEV=1)')
+        : tr('FX_WORLD_URL precisa começar com https:// ou wss://'),
     };
   }
   if (u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) {
-    return { enabled, dev, warning: tr('HABBLAUD_WORLD_URL deve ter só o endereço do servidor (sem caminho, usuário, senha ou parâmetros)') };
+    return { enabled, dev, warning: tr('FX_WORLD_URL deve ter só o endereço do servidor (sem caminho, usuário, senha ou parâmetros)') };
   }
   return { enabled, dev, url: `${secure ? 'https:' : 'http:'}//${u.host}` };
 }
@@ -303,9 +349,9 @@ export function worldSocketUrl(base: string): string {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] = process.argv): ServerConfig {
   const home = env.HOME || homedir();
   const inDocker = detectDocker(env);
-  const port = Number.parseInt(env.HABBLAUD_PORT ?? '', 10);
+  const port = Number.parseInt(env.FX_PORT ?? '', 10);
   const rootDir = findRoot(dirname(fileURLToPath(import.meta.url)));
-  const host = env.HABBLAUD_HOST?.trim() || '127.0.0.1';
+  const host = env.FX_HOST?.trim() || '127.0.0.1';
   const pkg = readPackage(rootDir);
   const remote = parseRemoteConfig(env, inDocker);
   const opencode = parseOpenCodeConfig(env);
@@ -313,29 +359,35 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     port: Number.isFinite(port) && port > 0 && port < 65536 ? port : 4747,
     host,
     dev: argv.includes('--dev'),
-    demo: isTruthy(env.HABBLAUD_DEMO) || argv.includes('--demo'),
+    demo: isTruthy(env.FX_DEMO) || argv.includes('--demo'),
     inDocker,
     home,
-    claudeDirs: discoverObservedClaudeDirs(env, home),
-    dataDir: resolve(env.HABBLAUD_DATA_DIR?.trim() || (inDocker ? '/data' : join(home, '.habblaud'))),
-    usageDir: resolve(env.HABBLAUD_USAGE_DIR?.trim() || join(home, '.habblaud', 'usage')),
-    allowedHosts: parseAllowedHosts(env.HABBLAUD_ALLOWED_HOSTS),
+    claudeDirs: isTruthy(env.FX_CLAUDE ?? '1') ? discoverObservedClaudeDirs(env, home) : [],
+    claude: isTruthy(env.FX_CLAUDE ?? '1'),
+    dataDir: resolve(env.FX_DATA_DIR?.trim() || (inDocker ? '/data' : join(home, '.fx-intelligence'))),
+    usageDir: resolve(env.FX_USAGE_DIR?.trim() || join(home, '.fx-intelligence', 'usage')),
+    allowedHosts: parseAllowedHosts(env.FX_ALLOWED_HOSTS),
     terminal: terminalOffReason(env, host, inDocker) === undefined,
     messages: messagesOffReason(env, host, inDocker) === undefined,
-    timeline: !env.HABBLAUD_TIMELINE?.trim() || isTruthy(env.HABBLAUD_TIMELINE),
-    roomTitles: isTruthy(env.HABBLAUD_ROOM_TITLES),
+    timeline: !env.FX_TIMELINE?.trim() || isTruthy(env.FX_TIMELINE),
+    roomTitles: isTruthy(env.FX_ROOM_TITLES),
     rootDir,
     version: pkg.version,
     repo: pkg.repo,
-    updateCheck: !env.HABBLAUD_UPDATE_CHECK?.trim() || isTruthy(env.HABBLAUD_UPDATE_CHECK),
-    codex: !env.HABBLAUD_CODEX?.trim() || isTruthy(env.HABBLAUD_CODEX),
+    updateCheck: !env.FX_UPDATE_CHECK?.trim() || isTruthy(env.FX_UPDATE_CHECK),
+    codex: !env.FX_CODEX?.trim() || isTruthy(env.FX_CODEX),
     opencode: opencode.config,
     opencodeWarning: opencode.warning,
-    external: !env.HABBLAUD_EXTERNAL?.trim() || isTruthy(env.HABBLAUD_EXTERNAL),
-    externalTtlMin: externalTtlOf(env.HABBLAUD_EXTERNAL_TTL),
+    external: !env.FX_EXTERNAL?.trim() || isTruthy(env.FX_EXTERNAL),
+    externalTtlMin: externalTtlOf(env.FX_EXTERNAL_TTL),
     codexAppServer: codexAppServerOffReason(env, host, inDocker) === undefined,
     remote: remote.config,
     remoteWarning: remote.warning,
     world: parseWorldConfig(env, argv),
+    knowledge: parseKnowledgeConfig(env),
+    specialists: parseSpecialistsConfig(env),
+    meetings: parseMeetingsConfig(env),
+    projectCatalog: parseProjectCatalogConfig(env),
+    projectIntegration: parseProjectIntegrationConfig(env),
   };
 }

@@ -106,7 +106,10 @@ describe('scanBackward', () => {
     expect(scanBackward(file, { size: sizeOf(file) })).toEqual({ lines: aborted.slice(2), start: offsetOf(aborted, 2), end: sizeOf(file), hitBoundary: true });
   });
 
-  it('fronteira, acentos e \\r\\n cortados entre blocos, em qualquer alinhamento (blocos de 1 a 200 bytes)', () => {
+  // 400 varreduras síncronas no disco (2 fins de linha × blocos de 1 a 200 bytes), com milhares de readSync:
+  // ~0,5 s isolado, mas passa de 5 s com a máquina/antivírus ocupados por vários workers. Prazo maior para o
+  // teste não oscilar; o custo real é este e a cobertura de todos os alinhamentos é preservada.
+  it('fronteira, acentos e \\r\\n cortados entre blocos, em qualquer alinhamento (blocos de 1 a 200 bytes)', { timeout: 20_000 }, () => {
     const lines = [
       R.taskComplete('t0', T0),
       R.user(T, 't1', 'u1', 'Corrija a função de preço — ação rápida ☕', T0 + 1),

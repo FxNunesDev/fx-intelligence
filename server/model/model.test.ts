@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+﻿import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '../../shared/types';
@@ -94,10 +94,23 @@ describe('salas', () => {
       new Map([
         ['1', '/p/empresa/applications/app'],
         ['2', '/p/outro/app'],
-        ['3', '/p/habblaud'],
+        ['3', '/p/fx-intelligence'],
       ]),
     );
-    expect([...names.values()]).toEqual(['applications/app', 'outro/app', 'habblaud']);
+    expect([...names.values()]).toEqual(['applications/app', 'outro/app', 'fx-intelligence']);
+  });
+
+  it('limpa pastas de sessão exportadas e mantém cada sala distinta', () => {
+    const names = roomDisplayNames(
+      new Map([
+        ['1', String.raw`C:\Users\x\2026-12-08\referenced-chatgpt-conversation-this-is-an`],
+        ['2', String.raw`C:\Users\x\2026-12-09\referenced-chatgpt-conversation-this-is-an`],
+        ['3', String.raw`C:\Users\x\nome-muito-longo-de-pasta-de-projeto-aqui`],
+      ]),
+    );
+    expect(names.get('1')).toBe('2026-12-08/Codex');
+    expect(names.get('2')).toBe('2026-12-09/Codex');
+    expect(names.get('3')!.endsWith('…')).toBe(true);
   });
 });
 
@@ -317,8 +330,11 @@ describe('Office', () => {
     office.addMain({ id: 'acc:2', account: 'acc', sessionId: 's2', cwd: '/p/loja', role: 'x', startedAt: now(), status: 'working' });
     expect(office.roomName(normalizeCwd(scratch))).toBe('scratch-2026-10-18-ddf245');
     for (const id of ['acc:1', 'acc:2']) office.applyTranscript(id, { title: 'Desinstalar mod /office', tasks: [], stats: office.get(id)!.stats });
-    expect(office.roomName(normalizeCwd(scratch))).toBe('Desinstalar mod /office');
-    expect(office.roomName('/p/loja')).toBe('Desinstalar mod /office');
+    const lab = office.roomName(normalizeCwd(scratch));
+    const loja = office.roomName('/p/loja');
+    expect(lab.startsWith('Desinstalar mod /office')).toBe(true);
+    expect(loja.startsWith('Desinstalar mod /office')).toBe(true);
+    expect(lab).not.toBe(loja);
     office.applyTranscript('acc:1', { title: `  ${'longo '.repeat(12)}`, tasks: [], stats: office.get('acc:1')!.stats });
     const long = office.roomName(normalizeCwd(scratch));
     expect(long.length).toBeLessThanOrEqual(40);
@@ -892,7 +908,7 @@ describe('Office: personagem do projeto', () => {
     expect(names.get('s2')).toBeUndefined();
   });
 
-  describe('reinício do Habblaud (names.json em arquivo)', () => {
+  describe('reinício do FX Intelligence (names.json em arquivo)', () => {
     /** Grava o names.json e sobe um NameStore e um Office novos lendo o mesmo arquivo. */
     const restart = (before: NameStore, file: string) => {
       before.flush();
@@ -988,6 +1004,28 @@ describe('Office: personagem do projeto', () => {
       } finally {
         tmp.cleanup();
       }
+    });
+
+    it('nome do projeto: a primeira conversa grava o personagem e a nova conversa na mesma pasta reutiliza', () => {
+      const { office, now, advance } = makeOffice();
+      office.addMain(main('acc:1', 's1', '/p/api', now()));
+      const first = office.get('acc:1')!;
+      expect(first.custom).toBe(true);
+      office.closeMain('acc:1');
+      advance(OFFLINE_GRACE_MS + 1);
+      office.tick();
+      office.addMain(main('acc:2', 's2', '/p/api', now()));
+      expect(office.get('acc:2')).toMatchObject({ name: first.name, seed: first.seed, custom: true });
+    });
+
+    it('nome do projeto: duas conversas abertas na mesma pasta não usam o mesmo nome', () => {
+      const { office, now } = makeOffice();
+      office.addMain(main('acc:1', 's1', '/p/api', now()));
+      const first = office.get('acc:1')!;
+      office.addMain(main('acc:2', 's2', '/p/api', now()));
+      const second = office.get('acc:2')!;
+      expect(second.name).not.toBe(first.name);
+      expect(second.custom).toBeUndefined();
     });
 
     it('personagem gravado na sala com o drive em minúscula: depois da atualização, continua na sala de id normalizado', () => {

@@ -17,6 +17,7 @@ import { errMsg, log } from '../log';
 import type { Office } from '../model/office';
 import { FileTail } from '../sources/tail';
 import { createTerminalParser, type TerminalParser } from '../sources/terminal';
+import { openCodeTerminalEntries } from '../sources/opencode/terminal';
 import { sendJson } from './app';
 import { frame } from './sse';
 import { tr } from '../../shared/i18n';
@@ -49,6 +50,8 @@ export interface TerminalOptions {
    * = createParser.
    */
   parserFor?: (agentId: string) => TerminalParser | undefined;
+  /** API de mensagens do OpenCode (para o terminal das sessões OpenCode, que não têm transcript em arquivo). */
+  opencode?: { messages(sessionID: string, limit?: number): Promise<unknown[]> };
   /** Fábrica do parser padrão (testes); padrão: createTerminalParser (o do Claude Code). */
   createParser?: () => TerminalParser;
   /** Conversa fictícia dos agentes do demo (testes); padrão: demoTerminalEntries. */
@@ -73,8 +76,8 @@ interface PollResult {
 interface ConversationSource {
   readonly intervalMs: number;
   /** Conversa recente, para o `init`. */
-  load(): TerminalInit;
-  poll(): PollResult;
+  load(): TerminalInit | Promise<TerminalInit>;
+  poll(): PollResult | Promise<PollResult>;
 }
 
 /** Passa as linhas pelo parser; uma linha que o faça falhar é pulada sem perder o resto do lote. */
@@ -183,9 +186,42 @@ class DemoSource implements ConversationSource {
   }
 }
 
+/** Conversa de uma sessão do OpenCode: lê as mensagens pela API e converte para as entradas do terminal. */
+class OpenCodeConversationSource implements ConversationSource {
+  private sent = new Set<string>();
+
+  constructor(
+    private readonly agentId: string,
+    private readonly sessionId: string,
+    private readonly api: { messages(sessionID: string, limit?: number): Promise<unknown[]> },
+    readonly intervalMs: number,
+    private readonly initEntries: number,
+  ) {}
+
+  private async list(): Promise<TerminalEntry[]> {
+    const messages = await this.api.messages(this.sessionId, 200);
+    return openCodeTerminalEntries(this.agentId, messages);
+  }
+
+  async load(): Promise<TerminalInit> {
+    const all = await this.list();
+    this.sent = new Set(all.map((e) => e.id));
+    const entries = all.slice(-this.initEntries);
+    return { agentId: this.agentId, entries, truncated: entries.length < all.length };
+  }
+
+  async poll(): Promise<PollResult> {
+    const all = await this.list();
+    const fresh = all.filter((e) => !this.sent.has(e.id));
+    for (const e of all) this.sent.add(e.id);
+    return { append: fresh };
+  }
+}
+
 interface Stream {
   res: ServerResponse;
   timer: ReturnType<typeof setInterval> | null;
+  busy?: boolean;
 }
 
 export class TerminalStreams {
@@ -245,48 +281,63 @@ export class TerminalStreams {
     this.serve(req, res, streamId, new TranscriptSource(streamId, path, o, this.sessionPollMs));
   }
 
+  /** Abre a conversa de uma sessão do histórico do OpenCode (lida da API de mensagens, sem transcript em arquivo). */
+  attachOpenCodeSession(req: IncomingMessage, res: ServerResponse, streamId: string, sessionId: string): void {
+    if (!this.opts.opencode) return sendJson(res, 404, { error: tr('transcript do agente não encontrado') });
+    const source = new OpenCodeConversationSource(streamId, sessionId, this.opts.opencode, this.sessionPollMs, this.initEntries);
+    this.serve(req, res, streamId, source);
+  }
+
   /** Limite de terminais, `init` e o stream SSE de uma fonte já escolhida. */
   private serve(req: IncomingMessage, res: ServerResponse, id: string, source: ConversationSource): void {
     if (this.streams.size >= this.maxStreams) {
       return sendJson(res, 429, { error: tr('terminais abertos demais (máximo de {0}); feche algum e tente de novo', [this.maxStreams]) });
     }
-    let init: TerminalInit;
-    try {
-      init = source.load();
-    } catch (err) {
-      log.warnOnce(`terminal-load:${id}:${errMsg(err)}`, tr('Terminal de {0}: não foi possível ler o transcript ({1}).', [id, errMsg(err)]));
-      return sendJson(res, 500, { error: tr('não foi possível ler o transcript') });
-    }
-    req.socket.setTimeout(0);
-    req.socket.setNoDelay(true);
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.write('retry: 2000\n\n');
-    const s: Stream = { res, timer: null };
-    this.streams.add(s);
-    this.write(s, frame('init', init));
-    s.timer = setInterval(() => this.pump(s, source, id), source.intervalMs);
-    s.timer.unref?.();
-    const drop = () => this.drop(s);
-    req.on('close', drop);
-    res.on('close', drop);
-    res.on('error', drop);
-    if (!this.pinger) {
-      this.pinger = setInterval(() => {
-        for (const c of [...this.streams]) this.write(c, ': ping\n\n');
-      }, this.pingMs);
-      this.pinger.unref?.();
-    }
+    Promise.resolve()
+      .then(() => source.load())
+      .then(
+        (init) => {
+          if (res.destroyed || res.writableEnded) return;
+          req.socket.setTimeout(0);
+          req.socket.setNoDelay(true);
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          res.write('retry: 2000\n\n');
+          const s: Stream = { res, timer: null };
+          this.streams.add(s);
+          this.write(s, frame('init', init));
+          s.timer = setInterval(() => this.pump(s, source, id), source.intervalMs);
+          s.timer.unref?.();
+          const drop = () => this.drop(s);
+          req.on('close', drop);
+          res.on('close', drop);
+          res.on('error', drop);
+          if (!this.pinger) {
+            this.pinger = setInterval(() => {
+              for (const c of [...this.streams]) this.write(c, ': ping\n\n');
+            }, this.pingMs);
+            this.pinger.unref?.();
+          }
+        },
+        (err: unknown) => {
+          log.warnOnce(`terminal-load:${id}:${errMsg(err)}`, tr('Terminal de {0}: não foi possível ler o transcript ({1}).', [id, errMsg(err)]));
+          if (!res.headersSent) sendJson(res, 500, { error: tr('não foi possível ler o transcript') });
+        },
+      );
   }
 
   /** Fonte da conversa do agente, ou a mensagem do 404. */
   private sourceFor(agentId: string): ConversationSource | string {
     const office = this.opts.office;
     if (office.has(agentId)) {
+      const agent = office.get(agentId);
+      if (agent?.provider === 'opencode' && agent.sessionId && this.opts.opencode) {
+        return new OpenCodeConversationSource(agentId, agent.sessionId, this.opts.opencode, this.sessionPollMs, this.initEntries);
+      }
       const path = this.opts.transcriptPathOf(agentId);
       if (!path) return tr('transcript do agente não encontrado');
       const parserFor = this.opts.parserFor;
@@ -302,21 +353,28 @@ export class TerminalStreams {
   }
 
   private pump(s: Stream, source: ConversationSource, agentId: string): void {
-    let r: PollResult;
-    try {
-      r = source.poll();
-    } catch (err) {
-      // Ex.: transcript sem permissão de leitura. Tenta de novo no próximo ciclo.
-      log.warnOnce(`terminal:${agentId}:${errMsg(err)}`, tr('Terminal de {0}: {1}', [agentId, errMsg(err)]));
-      return;
-    }
-    if (r.init) this.write(s, frame('init', r.init));
-    if (r.append?.length) this.write(s, frame('append', r.append));
-    // O agente sumiu (demo desligado ou sessão simulada encerrada): o stream fica aberto só com pings.
-    if (r.stop && s.timer) {
-      clearInterval(s.timer);
-      s.timer = null;
-    }
+    if (s.busy) return;
+    s.busy = true;
+    Promise.resolve()
+      .then(() => source.poll())
+      .then(
+        (r) => {
+          if (r.init) this.write(s, frame('init', r.init));
+          if (r.append?.length) this.write(s, frame('append', r.append));
+          // O agente sumiu (demo desligado ou sessão simulada encerrada): o stream fica aberto só com pings.
+          if (r.stop && s.timer) {
+            clearInterval(s.timer);
+            s.timer = null;
+          }
+        },
+        (err: unknown) => {
+          // Ex.: transcript sem permissão de leitura. Tenta de novo no próximo ciclo.
+          log.warnOnce(`terminal:${agentId}:${errMsg(err)}`, tr('Terminal de {0}: {1}', [agentId, errMsg(err)]));
+        },
+      )
+      .finally(() => {
+        s.busy = false;
+      });
   }
 
   private write(s: Stream, chunk: string): void {

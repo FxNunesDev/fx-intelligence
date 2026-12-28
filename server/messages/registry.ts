@@ -1,13 +1,13 @@
 // Mensagens pelo escritório: a fila do que a página manda aos agentes.
 //
-// A página manda em POST /api/messages; o plugin habblaud-mensagens (mod/habblaud-mensagens, uma rodada a cada 2 s
+// A página manda em POST /api/messages; o plugin fx-intelligence-mensagens (mod/fx-intelligence-mensagens, uma rodada a cada 2 s
 // em cada sessão aberta) busca as da própria sessão em POST /api/mod/inbox, entrega cada uma como se o usuário a
 // tivesse digitado e confirma em POST /api/mod/inbox/ack. O registro:
 // - marca a PRESENÇA de cada sessão que pergunta pela caixa de entrada (AgentInfo.canMessage, via Office);
 // - guarda as mensagens de cada agente na ordem e acompanha a situação delas (queued → sent → delivered/failed);
 // - falha as que ninguém buscou, as que a sessão não confirmou, as do agente que saiu e as de uma conversa que já
 //   trocou (/clear, /resume): cada mensagem vale só para a sessão em que foi mandada;
-// - põe a atividade "Mensagem pelo Habblaud" no agente quando a sessão confirma a entrega;
+// - põe a atividade "Mensagem pelo FX Intelligence" no agente quando a sessão confirma a entrega;
 // - simula a entrega para os agentes do demo (nada vai a uma sessão de verdade).
 // O texto vai à sessão exatamente como foi digitado (é do próprio usuário) e nunca sai nas respostas da página nem
 // no log; só a atividade do feed leva o começo dele, mascarado e cortado.
@@ -18,6 +18,8 @@
 // POST /api/codex/bridge/ack. Mesmos estados, prazos e limites; canMessage = há entregador (o binário no modo Node ou
 // o auxiliar visto há até PRESENCE_MS). `delivered` = entrou na fila da sessão (entra quando ela ficar ociosa).
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { maskSecrets, truncate } from '../../shared/activity';
 import { describeMessage, MESSAGE_MAX, panelCommandReason, slashCommandOf } from '../../shared/messages';
 import type { Activity, AgentInfo, InboxMessage, OutboxMessage, SessionCommand } from '../../shared/types';
@@ -46,13 +48,13 @@ export const COMMANDS_MAX = 500;
 export const COMMAND_NAME_MAX = 100;
 export const COMMAND_DESCRIPTION_MAX = 200;
 
-export const ERR_NOT_FETCHED = tr('a sessão não buscou a mensagem: o plugin habblaud-mensagens está instalado e a sessão aberta?');
+export const ERR_NOT_FETCHED = tr('a sessão não buscou a mensagem: o plugin fx-intelligence-mensagens está instalado e a sessão aberta?');
 export const ERR_NOT_CONFIRMED = tr('a sessão não confirmou a entrega');
 export const ERR_GONE = tr('o agente saiu do escritório');
 export const ERR_REFUSED = tr('a sessão não aceitou a mensagem');
 export const ERR_SESSION_CHANGED = tr('a conversa do agente mudou (/clear ou /resume) antes da entrega');
 export const ERR_CODEX_UNAVAILABLE =
-  tr('não há como entregar ao Codex agora: rode o Habblaud fora do Docker com o `codex` no PATH (ou HABBLAUD_CODEX_BIN) ou, no Docker, deixe o npm run codex:bridge rodando no Mac');
+  tr('não há como entregar ao Codex agora: rode o FX Intelligence fora do Docker com o `codex` no PATH (ou FX_CODEX_BIN) ou, no Docker, deixe o npm run codex:bridge rodando no Mac');
 export const ERR_CODEX_NOT_FETCHED = tr('o auxiliar do Codex não buscou a mensagem: o npm run codex:bridge está rodando no Mac?');
 export const ERR_CODEX_SLOW = tr('o Codex demorou demais com as mensagens anteriores a este agente');
 export const ERR_CODEX_NOT_CONFIRMED = tr('o auxiliar do Codex não confirmou a entrega');
@@ -107,6 +109,8 @@ export interface MessageRegistryOptions {
   sentTimeoutMs?: number;
   keepMs?: number;
   demoDeliveryMs?: number;
+  /** Arquivo opcional para sobreviver a reinícios: mensagens abertas viram falha explícita (sem reenvio). */
+  file?: string;
 }
 
 export type SendResult = { message: OutboxMessage } | { error: 'not-found' | 'too-many' } | { error: 'unavailable'; reason: string };
@@ -172,7 +176,7 @@ function unavailableReason(a: AgentInfo, reachable: boolean): string | undefined
   if (a.provider === 'external') return tr('agentes externos não recebem mensagens pelo escritório');
   if (a.kind !== 'main') return tr('subagentes não recebem mensagens: mande para o agente principal');
   if (!present(a)) return tr('o agente já saiu do escritório');
-  if (!reachable) return a.provider === 'codex' ? ERR_CODEX_UNAVAILABLE : tr('a sessão não está com o plugin habblaud-mensagens conectado (npm run mod:install)');
+  if (!reachable) return a.provider === 'codex' ? ERR_CODEX_UNAVAILABLE : tr('a sessão não está com o plugin fx-intelligence-mensagens conectado (npm run mod:install)');
   return undefined;
 }
 
@@ -254,6 +258,7 @@ export class MessageRegistry {
     this.sentTimeoutMs = opts.sentTimeoutMs ?? SENT_TIMEOUT_MS;
     this.keepMs = opts.keepMs ?? KEEP_MS;
     this.demoDeliveryMs = opts.demoDeliveryMs ?? DEMO_DELIVERY_MS;
+    this.load();
   }
 
   start(): void {
@@ -339,6 +344,7 @@ export class MessageRegistry {
     if (demo) entry.demo = true;
     else if (real?.provider === 'codex') entry.codex = true;
     this.messages.set(id, entry);
+    this.persist();
     const out = { ...entry.msg };
     if (files.length) this.attach(entry, files);
     else if (entry.codex) this.pumpCodex();
@@ -379,11 +385,12 @@ export class MessageRegistry {
       e.sentAt = now;
       out.push({ id: e.msg.id, text: e.text });
     }
+    if (out.length) this.persist();
     return out;
   }
 
   /**
-   * A sessão desta rodada ainda não mandou a lista de comandos de barra (ou o Habblaud reiniciou e a perdeu): a
+   * A sessão desta rodada ainda não mandou a lista de comandos de barra (ou o FX Intelligence reiniciou e a perdeu): a
    * resposta da caixa de entrada pede a lista (`needCommands`). Sessão desconhecida ou corpo inválido: false.
    */
   lacksCommands(raw: unknown): boolean {
@@ -458,6 +465,7 @@ export class MessageRegistry {
       e.via = 'bridge';
       out.push({ id: e.msg.id, account: target.account, codexHome: target.codexHome, thread: target.thread, text: e.text });
     }
+    if (out.length) this.persist();
     return out;
   }
 
@@ -482,9 +490,10 @@ export class MessageRegistry {
   /** Relógio: prazos, agente que saiu, entrega fictícia do demo, presença que venceu e limpeza das resolvidas. */
   tick(): void {
     const now = this.now();
+    let removed = false;
     for (const [id, e] of this.messages) {
       if (isFinal(e)) {
-        if (now - e.msg.updatedAt >= this.keepMs) this.messages.delete(id);
+        if (now - e.msg.updatedAt >= this.keepMs) { this.messages.delete(id); removed = true; }
         continue;
       }
       if (e.demo) {
@@ -518,6 +527,7 @@ export class MessageRegistry {
       if (!this.opts.codex?.run) this.opts.office.markDirty();
     }
     this.pumpCodex();
+    if (removed) this.persist();
   }
 
   // ---------------------------------------------------------------- internos
@@ -548,6 +558,7 @@ export class MessageRegistry {
         if (isFinal(e)) return;
         if ('error' in r) return this.fail(e, this.now(), tr('não deu para gravar os anexos: {0}', [truncate(r.error, ERROR_MAX)]));
         e.text = messageWithAttachments(e.text, r);
+        this.persist();
         if (e.codex) this.pumpCodex();
       });
   }
@@ -622,6 +633,71 @@ export class MessageRegistry {
       if (!e.demo) this.opts.office.addActivity(e.msg.agentId, { id: `${e.msg.agentId}#msg:${e.msg.id}`, at: now, ...e.activity }, false);
     }
     e.text = '';
+    this.persist();
+  }
+
+  /** Lê o diário persistido; mensagens abertas viram falha explícita para não duplicar entrega após reinício. */
+  private load(): void {
+    if (!this.opts.file) return;
+    let recovered = false;
+    try {
+      const parsed = JSON.parse(readFileSync(this.opts.file, 'utf8').replace(/^\uFEFF/, '')) as { entries?: unknown[] };
+      const now = this.now();
+      for (const raw of parsed.entries ?? []) {
+        const value = rec(raw);
+        const msg = rec(value?.msg);
+        if (!msg || typeof msg.id !== 'string' || typeof msg.agentId !== 'string') continue;
+        const status = msg.status === 'sent' || msg.status === 'delivered' || msg.status === 'failed' ? msg.status : 'queued';
+        const createdAt = typeof msg.createdAt === 'number' && Number.isFinite(msg.createdAt) ? msg.createdAt : now;
+        const updatedAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : createdAt;
+        const entry: Entry = {
+          msg: {
+            id: msg.id, agentId: msg.agentId, status, createdAt, updatedAt,
+            ...(typeof msg.error === 'string' && msg.error ? { error: msg.error.slice(0, ERROR_MAX) } : {}),
+          },
+          text: '',
+          activity: (rec(value?.activity) as unknown as Entry['activity']) ?? describeMessage(''),
+          target: typeof value?.target === 'string' ? value.target : '',
+          ...(typeof value?.session === 'string' ? { session: value.session } : {}),
+          ...(typeof value?.sentAt === 'number' ? { sentAt: value.sentAt } : {}),
+          ...(value?.demo === true ? { demo: true } : {}),
+          ...(value?.codex === true ? { codex: true } : {}),
+          ...(value?.via === 'node' || value?.via === 'bridge' ? { via: value.via } : {}),
+          ...(value?.late === true ? { late: true } : {}),
+        };
+        if (!isFinal(entry)) {
+          entry.msg.status = 'failed';
+          entry.msg.error = tr('FX Intelligence reiniciou antes da confirmação de entrega.');
+          entry.msg.updatedAt = now;
+          entry.text = '';
+          recovered = true;
+        }
+        if (now - entry.msg.updatedAt < this.keepMs) this.messages.set(entry.msg.id, entry);
+        else recovered = true;
+      }
+      if (recovered) this.persist();
+    } catch { /* arquivo novo ou ilegível: nenhuma mensagem é inventada */ }
+  }
+
+  /** Grava o pequeno diário de mensagens (sem depender de disco para operar). */
+  private persist(): void {
+    const file = this.opts.file;
+    if (!file) return;
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      const entries = [...this.messages.values()].map((entry) => ({
+        msg: entry.msg, text: entry.text, activity: entry.activity, target: entry.target,
+        ...(entry.session ? { session: entry.session } : {}),
+        ...(entry.sentAt !== undefined ? { sentAt: entry.sentAt } : {}),
+        ...(entry.demo ? { demo: true } : {}),
+        ...(entry.codex ? { codex: true } : {}),
+        ...(entry.via ? { via: entry.via } : {}),
+        ...(entry.late ? { late: true } : {}),
+      }));
+      const temp = `${file}.${process.pid}.tmp`;
+      writeFileSync(temp, JSON.stringify({ version: 1, entries }), { encoding: 'utf8', mode: 0o600 });
+      renameSync(temp, file);
+    } catch { /* persistência auxiliar: a mensageria continua em memória */ }
   }
 
   private fail(e: Entry, now: number, error: string): void {

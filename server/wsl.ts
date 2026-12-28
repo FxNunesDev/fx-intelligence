@@ -1,4 +1,4 @@
-// Habblaud rodando no WSL e observando também o Claude Code do Windows da mesma máquina: as sessões dele ficam em
+// FX Intelligence rodando no WSL e observando também o Claude Code do Windows da mesma máquina: as sessões dele ficam em
 // /mnt/<unidade>/Users/<perfil>/.claude*, com caminhos (`C:\...`) e PIDs do Windows. Aqui fica a tradução entre os
 // dois lados: reconhecer o WSL, converter caminhos e saber quais PIDs do Windows estão vivos (pelo tasklist.exe,
 // já que um PID do Windows não existe no Linux). Node puro e sem dependências.
@@ -43,12 +43,12 @@ function tasklistBin(mounts: string = WSL_MOUNTS): string {
 }
 
 function runTasklistSync(): string {
-  return execFileSync(tasklistBin(), TASKLIST_ARGS, { encoding: 'utf8', timeout: TASKLIST_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] });
+  return execFileSync(tasklistBin(), TASKLIST_ARGS, { encoding: 'utf8', timeout: TASKLIST_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
 }
 
 function runTasklist(): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(tasklistBin(), TASKLIST_ARGS, { encoding: 'utf8', timeout: TASKLIST_TIMEOUT_MS }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+    execFile(tasklistBin(), TASKLIST_ARGS, { encoding: 'utf8', timeout: TASKLIST_TIMEOUT_MS, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });
 }
 

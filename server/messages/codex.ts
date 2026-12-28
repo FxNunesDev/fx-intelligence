@@ -1,7 +1,7 @@
 // Mensagens pelo escritório para as sessões do Codex: `codex queue --thread <threadId> --message <texto>` põe a
 // mensagem na fila do thread (ela entra quando a sessão fica ociosa; o dono do thread consulta a fila a cada ~10 s; o
 // turno que ela abre traz turn_trigger "queue"). O comando precisa rodar no Mac (host), com o CODEX_HOME da conta:
-// - modo Node: o próprio servidor roda o comando (binário HABBLAUD_CODEX_BIN ou `codex` do PATH);
+// - modo Node: o próprio servidor roda o comando (binário FX_CODEX_BIN ou `codex` do PATH);
 // - Docker: o auxiliar do host (scripts/codex-bridge.ts, npm run codex:bridge) busca as mensagens em
 //   POST /api/codex/bridge/poll, roda o mesmo comando e confirma em POST /api/codex/bridge/ack.
 // Sem shell (execFile), com prazo, e nunca com -c, --enable, --disable nem --no-daemon (mudariam a configuração ou o
@@ -9,17 +9,17 @@
 // esteja com o thread aberto agora; outro retorno = falhou, e a 1ª linha do stderr diz por quê ("Error: ... no rollout
 // found for thread id ..."). O comando não sobe o servidor compartilhado do Codex (daemon): só sonda o socket dele e,
 // sem daemon no ar, usa um app-server embutido no próprio processo. De um jeito ou de outro, é o Codex gravando o
-// estado da conta (o SQLite em CODEX_HOME): a única escrita em CODEX_HOME que o servidor do Habblaud provoca, e só quando você
+// estado da conta (o SQLite em CODEX_HOME): a única escrita em CODEX_HOME que o servidor do FX Intelligence provoca, e só quando você
 // manda uma mensagem.
 // Node puro e sem dependências: também é importado pelo auxiliar do host (via tsx).
 import { execFile } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { tr } from '../../shared/i18n';
+export { CODEX_BIN_NAME, findCodexBin } from '../codex/bin';
 
 /** Prazo de um `codex queue`. */
 export const QUEUE_TIMEOUT_MS = 20_000;
-/** Id de thread do Codex (UUID; `codex queue --thread` também aceitaria nomes, mas o Habblaud só manda ids). */
+/** Id de thread do Codex (UUID; `codex queue --thread` também aceitaria nomes, mas o FX Intelligence só manda ids). */
 export const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ERROR_MAX = 300;
 
@@ -34,33 +34,6 @@ export interface CodexQueueJob {
 
 export type CodexQueueResult = { ok: true } | { ok: false; error: string };
 export type CodexQueueRunner = (job: CodexQueueJob) => Promise<CodexQueueResult>;
-
-function canExecute(p: string): boolean {
-  try {
-    accessSync(p, constants.X_OK);
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Nome do binário no PATH. No Windows, só o `codex.exe`: o `codex` sem extensão e o `codex.cmd` que o npm põe ao lado
- * são scripts, e o execFile (sem shell) não os roda.
- */
-export const CODEX_BIN_NAME = process.platform === 'win32' ? 'codex.exe' : 'codex';
-
-/** Binário do Codex: HABBLAUD_CODEX_BIN (caminho de um executável) ou `codex` no PATH. undefined = não achou. */
-export function findCodexBin(env: NodeJS.ProcessEnv, isExecutable: (p: string) => boolean = canExecute): string | undefined {
-  const explicit = env.HABBLAUD_CODEX_BIN?.trim();
-  if (explicit) return isExecutable(explicit) ? explicit : undefined;
-  for (const dir of (env.PATH ?? '').split(delimiter)) {
-    if (!dir || !isAbsolute(dir)) continue;
-    const p = join(dir, CODEX_BIN_NAME);
-    if (isExecutable(p)) return p;
-  }
-  return undefined;
-}
 
 /** Argumentos de `codex queue` (com "=": um texto que começa com "-" nunca vira uma opção). */
 export function queueArgs(thread: string, text: string): string[] {

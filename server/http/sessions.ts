@@ -31,8 +31,8 @@ const TERMINAL_ROUTE = /^\/api\/sessions\/([^/]+)\/([^/]+)\/terminal$/;
 
 /** Por que a trava recusa a requisição (undefined = liberada): os mesmos textos do terminal do agente. */
 export function sessionsLockError(enabled: boolean, host: string | undefined, trusted?: boolean): string | undefined {
-  if (!enabled) return tr('terminal desligado: ele só funciona com o Habblaud acessível apenas pelo próprio computador');
-  if (trusted === false) return tr('não liberado no acesso remoto (veja HABBLAUD_REMOTE_ALLOW)');
+  if (!enabled) return tr('terminal desligado: ele só funciona com o FX Intelligence acessível apenas pelo próprio computador');
+  if (trusted === false) return tr('não liberado no acesso remoto (veja FX_REMOTE_ALLOW)');
   if (trusted === undefined && !isLoopbackHost(host)) return tr('o terminal só abre pelo próprio computador (http://localhost ou http://127.0.0.1)');
   return undefined;
 }
@@ -78,6 +78,7 @@ export function handleSessionsRoute(req: IncomingMessage, res: ServerResponse, p
   if (account === undefined || sessionId === undefined) return sendJson(res, 400, { error: tr('endereço inválido') });
   const found = history.resolve(account, sessionId);
   if ('error' in found) return sendJson(res, found.status, { error: found.error });
+  if (found.opencodeSessionId !== undefined) return terminals.attachOpenCodeSession(req, res, `session:${account}:${sessionId}`, found.opencodeSessionId);
   terminals.attachSession(req, res, `session:${account}:${sessionId}`, found.path, found.createParser);
 }
 

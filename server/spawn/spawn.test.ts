@@ -32,7 +32,7 @@ describe('novo agente: pedido e link', () => {
     const url = spawnUrl({ folder: '/Users/a/meu proj', prompt: 'rode os testes & conte' });
     expect(url.startsWith('claude://code/new?')).toBe(true);
     const q = new URL(url).searchParams;
-    expect([q.get('folder'), q.get('q'), q.get('source')]).toEqual(['/Users/a/meu proj', 'rode os testes & conte', 'habblaud']);
+    expect([q.get('folder'), q.get('q'), q.get('source')]).toEqual(['/Users/a/meu proj', 'rode os testes & conte', 'fx-intelligence']);
     expect(url).not.toContain('+');
     expect(new URL(spawnUrl({ folder: '/a', prompt: '  ' })).searchParams.has('q')).toBe(false);
   });
@@ -127,7 +127,7 @@ describe('SpawnService com anexos', () => {
     s.submit({ folder: '/p', prompt: 'conserte', attachments: ['f1'] });
     await new Promise((ok) => setTimeout(ok, 0));
     expect(written).toEqual(['s2:print.png']);
-    expect(new URL(opened[0]).searchParams.get('q')).toBe('conserte\n\nAnexo enviado pelo Habblaud (leia antes de começar):\n- /h/att/print.png');
+    expect(new URL(opened[0]).searchParams.get('q')).toBe('conserte\n\nAnexo enviado pelo FX Intelligence (leia antes de começar):\n- /h/att/print.png');
     expect(s.get('s2')?.status).toBe('opened');
   });
 
@@ -154,12 +154,12 @@ describe('SpawnService com anexos', () => {
 
 describe('novo agente em segundo plano (claude --bg)', () => {
   it('nome da sessão e argumentos: o pedido vai depois de `--`', () => {
-    expect(sessionName('  \n rode os testes\nsegunda linha')).toBe('Habblaud: rode os testes');
-    expect(sessionName('')).toBe('Habblaud');
-    expect(sessionName('x'.repeat(100))).toHaveLength('Habblaud: '.length + 48);
-    expect(cliArgs({ folder: '/p', prompt: 'doctor' })).toEqual(['--bg', '-n', 'Habblaud: doctor', '--', 'doctor']);
+    expect(sessionName('  \n rode os testes\nsegunda linha')).toBe('FX Intelligence: rode os testes');
+    expect(sessionName('')).toBe('FX Intelligence');
+    expect(sessionName('x'.repeat(100))).toHaveLength('FX Intelligence: '.length + 48);
+    expect(cliArgs({ folder: '/p', prompt: 'doctor' })).toEqual(['--bg', '-n', 'FX Intelligence: doctor', '--', 'doctor']);
     expect(cliArgs({ folder: '/p', prompt: '--dangerously-skip-permissions' }).slice(-2)).toEqual(['--', '--dangerously-skip-permissions']);
-    expect(cliArgs({ folder: '/p', prompt: '  ' })).toEqual(['--bg', '-n', 'Habblaud']);
+    expect(cliArgs({ folder: '/p', prompt: '  ' })).toEqual(['--bg', '-n', 'FX Intelligence']);
   });
 
   it('createCliRunner roda o binário na pasta, com o pedido inteiro, e lê o id; erro vira a 1ª linha', async () => {
@@ -178,12 +178,15 @@ console.log('backgrounded · 7eacc670 · nome');
     chmodSync(bin, 0o755);
     writeFileSync(join(dir, 'trusted'), '');
     expect(runnableClaudeBin({ PATH: `/nao/existe${delimiter}${dir}` })).toBe(bin);
-    expect(runnableClaudeBin({ HABBLAUD_CLAUDE_BIN: join(dir, 'nada'), PATH: dir })).toBeUndefined();
+    expect(runnableClaudeBin({ FX_CLAUDE_BIN: join(dir, 'nada'), PATH: dir })).toBeUndefined();
     const prompt = 'faça $(rm -rf x) && y "oi" | 100%PATH% !x!\nsegunda linha';
     const ran = async (b: string) => {
       expect(await createCliRunner(b)({ folder: dir, prompt })).toEqual({ ok: true, id: '7eacc670' });
       const [cwd, ...args] = JSON.parse(readFileSync(join(dir, 'args'), 'utf8')) as string[];
-      expect(realpathSync(cwd)).toBe(realpathSync(dir));
+      const actualPath = realpathSync(cwd);
+      const expectedPath = realpathSync(dir);
+      expect(process.platform === 'win32' ? actualPath.toLowerCase() : actualPath)
+        .toBe(process.platform === 'win32' ? expectedPath.toLowerCase() : expectedPath);
       return args;
     };
     expect(await ran(bin)).toEqual(['--bg', '-n', sessionName(prompt), '--', prompt]);

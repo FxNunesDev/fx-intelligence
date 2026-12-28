@@ -1,16 +1,16 @@
-// Chave local do hook do Codex: um segredo de 32 bytes em ~/.habblaud/codex-hook.key, a pasta do codex-hook.json que o
+// Chave local do hook do Codex: um segredo de 32 bytes em ~/.fx-intelligence/codex-hook.key, a pasta do codex-hook.json que o
 // hook já lê (fora do CODEX_HOME). Fora do Docker o servidor cria a chave se faltar; no Docker, o docker:up a cria no host
-// e a monta somente leitura no container (HABBLAUD_CODEX_HOOK_KEY). Cada chamada do hook leva um nonce
+// e a monta somente leitura no container (FX_CODEX_HOOK_KEY). Cada chamada do hook leva um nonce
 // (`<epoch ms>.<16 bytes hex>`) e a prova HMAC dele; o servidor confere idade, reuso e prova (em tempo constante) e
-// responde com a própria prova do mesmo nonce, para o hook saber que fala com o Habblaud desta máquina, e não com quem
+// responde com a própria prova do mesmo nonce, para o hook saber que fala com o FX Intelligence desta máquina, e não com quem
 // ocupou a porta. Nada aqui lança.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const HOOK_KEY_FILE = 'codex-hook.key';
-export const PROOF_HEADER = 'x-habblaud-proof';
-export const NONCE_HEADER = 'x-habblaud-nonce';
+export const PROOF_HEADER = 'x-fx-intelligence-proof';
+export const NONCE_HEADER = 'x-fx-intelligence-nonce';
 /** Nonce = `<epoch ms>.<16 bytes hex>`; vale por NONCE_MAX_AGE_MS e uma vez só. */
 export const NONCE_MAX_AGE_MS = 60_000;
 
@@ -46,8 +46,8 @@ function fixMode(file: string, mode: number): void {
  * Lê `<dir>/codex-hook.key` (32 bytes). create=true cria (aleatório) se faltar. undefined = ausente/ilegível.
  * mode: o modo da chave (0600; 0640 quando o grupo precisa ler, no Docker Engine em Linux), aplicado também a uma
  * chave que já existe.
- * dir = `~/.habblaud` no host (a mesma pasta do `codex-hook.json` do upstream); no Docker, o arquivo montado
- * (env `HABBLAUD_CODEX_HOOK_KEY` com o caminho).
+ * dir = `~/.fx-intelligence` no host (a mesma pasta do `codex-hook.json` do upstream); no Docker, o arquivo montado
+ * (env `FX_CODEX_HOOK_KEY` com o caminho).
  * Um arquivo com outro tamanho nunca é sobrescrito (nem com create): fica ilegível até alguém apagá-lo.
  */
 export function loadHookKey(dir: string, opts: { create?: boolean; mode?: number } = {}): Buffer | undefined {
@@ -69,7 +69,7 @@ export function loadHookKey(dir: string, opts: { create?: boolean; mode?: number
   }
 }
 
-/** HMAC-SHA256(key, `${role}:${nonce}`) em hex. role 'hook' = quem chama prova que é o hook; 'server' = o servidor prova que é o Habblaud. */
+/** HMAC-SHA256(key, `${role}:${nonce}`) em hex. role 'hook' = quem chama prova que é o hook; 'server' = o servidor prova que é o FX Intelligence. */
 export function keyProof(key: Buffer, role: 'hook' | 'server', nonce: string): string {
   return createHmac('sha256', key).update(`${role}:${nonce}`).digest('hex');
 }

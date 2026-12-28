@@ -37,6 +37,10 @@ describe('arquivo do tap de statusline', () => {
         fetchedAt: NOW - 60_000,
         fiveHour: { utilization: 42, resetsAt: Date.parse('2026-10-06T14:00:00Z') },
         sevenDay: { utilization: 15, resetsAt: Date.parse('2026-10-09T23:00:00Z') },
+        windows: [
+          { windowMinutes: 300, usedPercent: 42, resetsAt: Date.parse('2026-10-06T14:00:00Z') },
+          { windowMinutes: 10080, usedPercent: 15, resetsAt: Date.parse('2026-10-09T23:00:00Z') },
+        ],
       },
     });
     expect(parseStatuslineFile(JSON.stringify(record({ fetchedAt: NOW + 999_999 })), 'x', NOW)!.usage.fetchedAt).toBe(NOW);
@@ -122,7 +126,7 @@ describe('AccountsService com a fonte statusline', () => {
   beforeEach(() => {
     tmp = tempDir();
     home = tmp.dir;
-    usageDir = join(home, '.habblaud', 'usage');
+    usageDir = join(home, '.fx-intelligence', 'usage');
     now = NOW;
     mkdirSync(join(home, '.claude', 'projects'), { recursive: true });
     mkdirSync(join(home, '.claude-conta2', 'projects'), { recursive: true });
@@ -167,9 +171,9 @@ describe('AccountsService com a fonte statusline', () => {
     expect(svc.list(new Map())[0].usage).toMatchObject({ source: 'statusline', fiveHour: { utilization: 42 } });
   });
 
-  it('no Docker: casa pelo caminho do HOST (HABBLAUD_ACCOUNTS.configDir), não pelo da montagem', () => {
+  it('no Docker: casa pelo caminho do HOST (FX_ACCOUNTS.configDir), não pelo da montagem', () => {
     const env = {
-      HABBLAUD_ACCOUNTS: JSON.stringify([{ id: '.claude-conta2', configDir: '/Users/fulano/.claude-conta2', mountDir: join(home, '.claude-conta2') }]),
+      FX_ACCOUNTS: JSON.stringify([{ id: '.claude-conta2', configDir: '/Users/fulano/.claude-conta2', mountDir: join(home, '.claude-conta2') }]),
     };
     writeFileSync(join(usageDir, '.claude-conta2.json'), JSON.stringify(record()));
     const svc = new AccountsService({ dirs: [join(home, '.claude-conta2')], home, env, onChange: () => {}, usageDir, now: () => now });

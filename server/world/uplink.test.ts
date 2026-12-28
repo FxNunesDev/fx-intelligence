@@ -357,8 +357,13 @@ describe('BuildingUplink: conexão e remessas', () => {
     clock.advance(FAST.pingMs!);
     await waitFor(() => h.world.ws.open.length === 0, 'fechou pelo silêncio');
     expect(h.world.ws.pings).toBe(2);
-    clock.advance(FAST.backoffMaxMs!);
-    await waitFor(() => h.world.ws.connections.length === 2, 'reconectou');
+    // O fechamento é visto primeiro no servidor; o evento `close` do cliente — que agenda a reconexão no relógio
+    // manual — chega em outra volta do event loop. Avançar o relógio uma vez só podia gastar o backoff antes de o
+    // timer existir e deixar a reconexão pendente para sempre. Avança em passos até a segunda conexão aparecer.
+    await waitFor(() => {
+      clock.advance(10);
+      return h.world.ws.connections.length >= 2;
+    }, 'reconectou');
   });
 
   it('caiu: reconecta com espera e manda o pacote inteiro de novo, mesmo igual', async () => {

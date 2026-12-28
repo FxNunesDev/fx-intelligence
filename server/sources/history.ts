@@ -53,6 +53,8 @@ export interface HistoryOptions {
   now?: () => number;
   maxAgeMs?: number;
   limit?: number;
+  /** Sessões internas (ex.: executor do diretor) fora do histórico. */
+  ignoreSession?: (sessionId: string) => boolean;
 }
 
 /** O que o começo e o fim do transcript dizem sobre a sessão. */
@@ -105,8 +107,9 @@ export class SessionHistory implements HistoryProvider {
     const now = this.now();
     const all: Candidate[] = [];
     for (const acc of this.opts.accounts()) all.push(...(await this.candidates(acc, now)));
-    all.sort((a, b) => b.mtimeMs - a.mtimeMs);
-    const picked = all.slice(0, this.limit);
+    const visible = this.opts.ignoreSession ? all.filter((candidate) => !this.opts.ignoreSession!(candidate.sessionId)) : all;
+    visible.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const picked = visible.slice(0, this.limit);
     const metas = await mapLimit(picked, READ_CONCURRENCY, (c) => this.metaOf(c));
     // Esquece os arquivos que saíram da janela (o cache não cresce sem limite).
     const keep = new Set(picked.map((c) => c.path));

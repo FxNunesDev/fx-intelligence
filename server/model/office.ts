@@ -25,7 +25,7 @@ import type {
   UpdateStatus,
 } from '../../shared/types';
 import { SHELL_WAIT_TOOL, SPECIAL, type ShellOutcome } from '../../shared/activity';
-import { nameKey, type AppearanceParts } from '../../shared/appearance';
+import { nameKey, parseCharacterName, type AppearanceParts } from '../../shared/appearance';
 import { DemoSimulator } from '../../shared/demo/simulator';
 import { describeGitHubEvent, githubEventKey, RoomEffects, type GitHubEvent } from '../../shared/github';
 import { hash32 } from '../../shared/hash';
@@ -59,7 +59,11 @@ export interface OfficeDeps {
   names: NameStore;
   /** Nome escolhido pelo usuário para a sala da pasta (model/room-aliases.ts), se houver. */
   roomAlias?: (path: string) => string | undefined;
-  /** Nomeia a sala com o título da sessão do agente principal quando não há apelido (HABBLAUD_ROOM_TITLES). */
+  /** Salas fixas: as que já existiram continuam montadas mesmo sem agentes (model/known-rooms.ts). */
+  knownRooms?: { list(): readonly { id: string; path: string; createdAt: number }[]; keep(id: string, path: string, createdAt: number): boolean };
+  /** Saldo da DeepSeek API para o snapshot (ausente = não mostrar). */
+  deepseek?: () => import('../../shared/types').DeepSeekUsage | undefined;
+  /** Nomeia a sala com o título da sessão do agente principal quando não há apelido (FX_ROOM_TITLES). */
   roomTitles?: boolean;
   version: string;
   /** Build do cliente servido (ver OfficeSnapshot.meta.build); ausente no modo dev e nos testes. */
@@ -83,8 +87,12 @@ export interface OfficeDeps {
   updates?: () => UpdateStatus;
   /** Terminais interativos (PtyManager): estado do recurso e os abertos. */
   ptys?: () => { status: PtyStatus; list: PtyInfo[] };
-  /** Habblaud World (WorldService.meta; ver OfficeSnapshot.meta.world). */
+  /** FX World (WorldService.meta; ver OfficeSnapshot.meta.world). */
   world?: () => WorldMeta;
+  /** Nomes já usados por agentes de Worker (para não repetir um nome humano no escritório). */
+  reservedNames?: () => Iterable<string>;
+  /** Título personalizado de tarefa local (sobrepõe o título vindo da sessão, sem alterar a fonte). */
+  taskTitle?: (agent: { id: string; sessionId?: string }) => string | undefined;
   now?: () => number;
 }
 
@@ -107,6 +115,8 @@ export interface MainInput {
   id: string;
   /** Ferramenta do agente (AgentInfo.provider); ausente = 'claude'. Os subagentes herdam a do principal. */
   provider?: Provider;
+  /** Modo do agente (OpenCode): planejar ou executar. */
+  mode?: 'plan' | 'build';
   account: string;
   sessionId: string;
   cwd: string;
@@ -235,6 +245,8 @@ export class Office {
 
   constructor(private readonly deps: OfficeDeps) {
     this.now = deps.now ?? Date.now;
+    for (const r of deps.knownRooms?.list() ?? []) this.rooms.set(normalizeCwd(r.id || r.path), { path: r.path || r.id, createdAt: r.createdAt });
+    if (this.rooms.size) this.recomputeRoomNames();
   }
 
   /** Avisado (síncrono) sempre que algo muda; o hub decide quando fazer commit(). */
@@ -297,6 +309,13 @@ export class Office {
     return this.agents.get(id)?.info;
   }
 
+  /** Nomes dos agentes principais presentes (para evitar repetição em tarefas de Worker). */
+  mainAgentNames(): string[] {
+    return [...this.agents.values()]
+      .filter((record) => record.info.kind === 'main' && record.removeAt === undefined)
+      .map((record) => record.info.name);
+  }
+
   /** Agentes reais presentes (inclusive em período de graça). */
   list(): AgentInfo[] {
     return [...this.agents.values()].map((r) => r.info);
@@ -339,12 +358,25 @@ export class Office {
     }
     const roomId = normalizeCwd(p.cwd);
     this.ensureRoom(roomId, now);
+    const existingRoom = this.deps.names.character(roomId);
     const chosen = this.roomCharacter(roomId, p.id, p.sessionId);
     // A mesma sessão retomada noutro processo (ex.: "Assumir aqui") mantém o nome, mesmo com o processo antigo
     // ainda saindo do escritório.
     const person = chosen ?? this.deps.names.assign(p.sessionId, this.takenNames(undefined, p.sessionId));
     // A aparência também é da sessão (e não do processo): reaberta com --resume, a conversa volta com o mesmo visual.
     const saved = chosen ? undefined : this.deps.names.appearance(p.sessionId);
+    const seed = chosen?.seed ?? saved?.seed ?? hash32(p.id);
+    // O personagem é do projeto: a primeira sessão principal da sala grava o nome no projeto e novas conversas
+    // na mesma pasta reutilizam esse nome (quando não há outra sessão aberta com ele).
+    if (!existingRoom) {
+      this.deps.names.setCharacter(roomId, {
+        name: person.name,
+        look: person.look,
+        seed,
+        owner: p.sessionId,
+        ...(saved?.parts ? { parts: { ...saved.parts } } : {}),
+      });
+    }
     const info: AgentInfo = {
       id: p.id,
       kind: 'main',
@@ -361,12 +393,15 @@ export class Office {
       lastEventAt: p.startedAt,
       statusSince: now,
       stats: zeroStats(),
-      seed: chosen?.seed ?? saved?.seed ?? hash32(p.id),
+      seed,
     };
     if (p.provider && p.provider !== 'claude') info.provider = p.provider;
-    if (chosen) {
+    if (p.mode) info.mode = p.mode;
+    if (chosen || !existingRoom) {
+      // Personagem do projeto (escolhido no editor ou criado na primeira conversa da pasta).
       info.custom = true;
-      if (chosen.parts) info.parts = { ...chosen.parts };
+      const parts = chosen?.parts ?? saved?.parts;
+      if (parts) info.parts = { ...parts };
     } else if (saved) {
       if (saved.parts) info.parts = { ...saved.parts };
     } else {
@@ -430,6 +465,15 @@ export class Office {
     info.stats = zeroStats();
     delete info.title;
     this.addActivity(id, { id: `${id}#clear:${++this.seq}`, at: this.now(), ...SPECIAL.cleared() }, true);
+    this.markDirty();
+  }
+
+  /** Atualiza o modo do agente (OpenCode: planejar/executar) sem recriar a sessão. */
+  setMode(id: string, mode: 'plan' | 'build' | undefined): void {
+    const rec = this.agents.get(id);
+    if (!rec || rec.info.mode === mode) return;
+    if (mode) rec.info.mode = mode;
+    else delete rec.info.mode;
     this.markDirty();
   }
 
@@ -605,7 +649,11 @@ export class Office {
     return out;
   }
 
-  closeMain(id: string): void {
+  /**
+   * Tira o principal da cena (status offline; o registro sai após OFFLINE_GRACE_MS). `quiet: true` não anuncia
+   * "encerrou a sessão": usado quando a sessão continua viva, mas apenas saiu da cena até voltar a trabalhar.
+   */
+  closeMain(id: string, opts: { quiet?: boolean } = {}): void {
     const rec = this.agents.get(id);
     if (!rec || rec.info.status === 'offline') return;
     const now = this.now();
@@ -626,7 +674,7 @@ export class Office {
       }
       sub.removeAt = Math.min(sub.removeAt ?? Infinity, rec.removeAt);
     }
-    this.notice('leave', id, 'info', tr('🚪 {0} encerrou a sessão', [info.name]), info.roomId);
+    if (!opts.quiet) this.notice('leave', id, 'info', tr('🚪 {0} encerrou a sessão', [info.name]), info.roomId);
     this.markDirty();
   }
 
@@ -890,6 +938,27 @@ export class Office {
 
   // ---------------------------------------------------------------- personagem do projeto (editor)
 
+  /** Renomeia um agente principal (identidade fixa/renovação) sem trocar o personagem da sala. */
+  renameAgent(id: string, input: { name: string; look?: 'f' | 'm'; seed?: number; parts?: AppearanceParts }): { ok: true; name: string } | { ok: false } {
+    const rec = this.editable(id);
+    if (!rec) return { ok: false };
+    const name = parseCharacterName(input.name);
+    if (!name) return { ok: false };
+    const info = rec.info;
+    const look = input.look ?? info.look;
+    const seed = typeof input.seed === 'number' && Number.isFinite(input.seed) ? input.seed >>> 0 : info.seed;
+    const parts = input.parts && Object.keys(input.parts).length ? input.parts : info.parts;
+    this.deps.names.remember(info.sessionId, { name, look }, { seed, ...(parts ? { parts } : {}) });
+    info.name = name;
+    info.look = look;
+    info.seed = seed;
+    if (parts && Object.keys(parts).length) info.parts = { ...parts };
+    else delete info.parts;
+    info.custom = true;
+    this.markDirty();
+    return { ok: true, name };
+  }
+
   /** Escolhe nome e aparência do agente principal `id` e grava como o personagem da sala dele. */
   setCharacter(id: string, input: CharacterInput): CharacterResult {
     const rec = this.editable(id);
@@ -985,6 +1054,9 @@ export class Office {
     for (const [n, room] of this.deps.names.reservedNames(roomId)) {
       if (nameKey(n) === key) return tr('{0} já é o personagem de {1}', [n, this.roomName(room)]);
     }
+    for (const n of this.deps.reservedNames?.() ?? []) {
+      if (nameKey(n) === key) return tr('{0} já é o nome de um agente de Worker', [n]);
+    }
     return undefined;
   }
 
@@ -1055,7 +1127,14 @@ export class Office {
       if (effect) room.effect = { ...effect };
     }
     const perms = this.deps.permissions?.();
-    const real = [...this.agents.values()].map((r) => applyPermission(cloneAgent(r.info), perms?.get(r.info.id)));
+    const real = [...this.agents.values()].map((r) => {
+      const base = cloneAgent(r.info);
+      if (base.kind === 'main') {
+        const custom = this.deps.taskTitle?.(base);
+        if (custom) base.title = custom;
+      }
+      return applyPermission(base, perms?.get(r.info.id));
+    });
     const reach = this.deps.messages?.();
     // Mensagens pelo escritório: principais presentes cuja sessão está com o plugin conectado. No demo quem decide é
     // o simulador; com o recurso desligado, ninguém recebe.
@@ -1086,6 +1165,7 @@ export class Office {
         messages: this.deps.messages !== undefined,
         ...(ptys ? { pty: ptys.status } : {}),
         updates: this.deps.updates?.(),
+        ...(this.deps.deepseek ? { ...(this.deps.deepseek() ? { deepseek: this.deps.deepseek() } : {}) } : {}),
         ...(this.deps.world ? { world: this.deps.world() } : {}),
       },
     };
@@ -1105,6 +1185,7 @@ export class Office {
     // O personagem de uma sala não é "ocupado" para a sessão dona dele (ex.: a sessão que o salvou num worktree e
     // voltou para a pasta principal): sem isso, ela perdia o próprio nome no reinício.
     for (const n of this.deps.names.reservedNames(undefined, exceptSession).keys()) used.add(n);
+    for (const n of this.deps.reservedNames?.() ?? []) used.add(n);
     return used;
   }
 
@@ -1123,18 +1204,30 @@ export class Office {
     return out;
   }
 
-  /** Tira as salas sem ninguém (nem em período de graça). */
+  /**
+   * Tira as salas sem ninguém (nem em período de graça). Com salas fixas (knownRooms), nenhuma sala é desmontada:
+   * a sala continua listada e vazia até um agente voltar.
+   */
   private dropEmptyRooms(): void {
+    if (this.deps.knownRooms) {
+      this.recomputeRoomNames();
+      return;
+    }
     const occupied = new Set([...this.agents.values()].map((r) => r.info.roomId));
     for (const id of [...this.rooms.keys()]) if (!occupied.has(id)) this.rooms.delete(id);
     this.recomputeRoomNames();
   }
 
   private ensureRoom(roomId: string, now: number): void {
-    if (this.rooms.has(roomId)) return;
-    this.rooms.set(roomId, { path: roomId, createdAt: now });
-    this.recomputeRoomNames();
-    this.notice('room', roomId, 'info', tr('🏗️ Nova sala: {0}', [this.roomName(roomId)]), roomId);
+    if (!this.rooms.has(roomId)) {
+      this.rooms.set(roomId, { path: roomId, createdAt: now });
+      this.deps.knownRooms?.keep(roomId, roomId, now);
+      this.recomputeRoomNames();
+      this.notice('room', roomId, 'info', tr('🏗️ Nova sala: {0}', [this.roomName(roomId)]), roomId);
+    } else {
+      const room = this.rooms.get(roomId)!;
+      this.deps.knownRooms?.keep(roomId, room.path, room.createdAt);
+    }
   }
 
   private recomputeRoomNames(): void {
@@ -1145,13 +1238,41 @@ export class Office {
       const alias = this.deps.roomAlias?.(path) ?? (this.deps.roomTitles ? this.sessionRoomTitle(id) : undefined);
       if (alias) this.roomNames.set(id, alias);
     }
+    this.dedupeRoomNames(paths);
+  }
+
+  /** Apelidos podem repetir; completa com a pasta pai e, se ainda repetir, numera. Cada sala fica distinta. */
+  private dedupeRoomNames(paths: Map<string, string>): void {
+    const groups = new Map<string, string[]>();
+    for (const id of paths.keys()) {
+      const name = this.roomNames.get(id) ?? id;
+      groups.set(name, [...(groups.get(name) ?? []), id]);
+    }
+    for (const [name, ids] of groups) {
+      if (ids.length < 2) continue;
+      for (const id of ids) {
+        const segs = (paths.get(id) ?? id).split(/[\\/]+/).filter(Boolean);
+        const parent = segs[segs.length - 2] ?? id.slice(-4);
+        this.roomNames.set(id, `${name} · ${parent}`.slice(0, ROOM_NAME_MAX));
+      }
+    }
+    const used = new Set<string>();
+    for (const id of paths.keys()) {
+      const base = this.roomNames.get(id) ?? id;
+      let name = base;
+      for (let n = 2; used.has(name); n++) name = `${base} (${n})`.slice(0, ROOM_NAME_MAX);
+      used.add(name);
+      this.roomNames.set(id, name);
+    }
   }
 
   /** Título da sessão do agente principal da sala (a primeira a chegar, se houver várias), no lugar do nome da pasta. */
   private sessionRoomTitle(roomId: string): string | undefined {
     for (const { info } of this.agents.values()) {
-      if (info.roomId !== roomId || info.kind !== 'main' || !info.title) continue;
-      const title = info.title.replace(/\s+/g, ' ').trim();
+      if (info.roomId !== roomId || info.kind !== 'main') continue;
+      const shownTitle = this.deps.taskTitle?.(info) ?? info.title;
+      if (!shownTitle) continue;
+      const title = shownTitle.replace(/\s+/g, ' ').trim();
       return title.length > ROOM_NAME_MAX ? `${title.slice(0, ROOM_NAME_MAX - 1)}…` : title || undefined;
     }
     return undefined;

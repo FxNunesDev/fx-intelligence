@@ -30,11 +30,11 @@ import {
 } from '../../scripts/codex-install';
 import { posixShell, tempDir } from './fixtures';
 
-const CMD = hookCommand('/repo/habblaud/mod/habblaud-codex/hook.mjs');
+const CMD = hookCommand('/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs');
 const SH = posixShell();
 const slash = (p: string) => p.split('\\').join('/');
 /** Caminhos sintéticos do Windows (os testes rodam iguais no Windows e no Linux: nada aqui toca o disco). */
-const WIN_REPO_HOOK = 'D:\\repo\\habblaud\\mod\\habblaud-codex\\hook.mjs';
+const WIN_REPO_HOOK = 'D:\\repo\\fx-intelligence\\mod\\fx-intelligence-codex\\hook.mjs';
 const NODE_WIN = 'C:\\Program Files\\nodejs\\node.exe';
 /** Versões falsas do Node: `PATH` = o `node` que o shell do Codex acharia; as outras chaves, caminhos de candidatos. */
 const versions =
@@ -42,7 +42,7 @@ const versions =
   (bin: string | undefined): string | undefined =>
     v[bin ?? 'PATH'];
 
-/** hooks.json (sintético) com grupos de outro app em alguns eventos, inclusive um que o Habblaud não usa. */
+/** hooks.json (sintético) com grupos de outro app em alguns eventos, inclusive um que o FX Intelligence não usa. */
 const ORCA = {
   description: 'Hooks de outro app',
   hooks: {
@@ -56,16 +56,16 @@ const orcaAt = (file: { hooks?: Record<string, unknown[]> }, event: string, i: n
 
 describe('codex-install.ts (funções puras)', () => {
   it('comando sem opções e handlers fixos: observação em segundo plano, SessionEnd síncrono, PermissionRequest com a espera', () => {
-    expect(CMD).toBe('node "/repo/habblaud/mod/habblaud-codex/hook.mjs"');
+    expect(CMD).toBe('node "/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs"');
     expect(handlerFor('PreToolUse', CMD, 25)).toEqual({ type: 'command', command: CMD, async: true, timeout: 5 });
     expect(handlerFor('SessionEnd', CMD, 25)).toEqual({ type: 'command', command: CMD, timeout: 1 });
     expect(handlerFor('PermissionRequest', CMD, 25)).toEqual({ type: 'command', command: CMD, timeout: 35, statusMessage: STATUS_MESSAGE });
-    expect(STATUS_MESSAGE).toBe('Aguardando resposta no Habblaud…');
+    expect(STATUS_MESSAGE).toBe('Aguardando resposta no FX Intelligence…');
     expect(isOurHandler({ command: CMD })).toBe(true);
-    expect(isOurHandler({ command: 'node "C:\\x\\habblaud-codex\\hook.mjs"' })).toBe(true);
+    expect(isOurHandler({ command: 'node "C:\\x\\fx-intelligence-codex\\hook.mjs"' })).toBe(true);
     expect(isOurHandler({ command: 'orca-hook perm' })).toBe(false);
-    expect(scriptPathOf(CMD)).toBe('/repo/habblaud/mod/habblaud-codex/hook.mjs');
-    expect(scriptPathOf("node '/a/it'\\''s/habblaud-codex/hook.mjs'")).toBe("/a/it's/habblaud-codex/hook.mjs");
+    expect(scriptPathOf(CMD)).toBe('/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs');
+    expect(scriptPathOf("node '/a/it'\\''s/fx-intelligence-codex/hook.mjs'")).toBe("/a/it's/fx-intelligence-codex/hook.mjs");
   });
 
   it('install: acrescenta no FIM de cada evento, sem matcher; grupos alheios e o resto do arquivo intactos; idempotente', () => {
@@ -84,18 +84,18 @@ describe('codex-install.ts (funções puras)', () => {
     }
     expect(p.approve.sort()).toEqual([...EVENTS].sort());
     expect(planInstall(next, CMD, 25)).toEqual({ action: 'none', message: 'já instalado' });
-    expect(installState(next, CMD, 25)).toEqual({ ok: [...EVENTS], outdated: [], missing: [], paths: ['/repo/habblaud/mod/habblaud-codex/hook.mjs'] });
+    expect(installState(next, CMD, 25)).toEqual({ ok: [...EVENTS], outdated: [], missing: [], paths: ['/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs'] });
   });
 
   it('atualizar (outra espera, outro caminho): troca o handler NO MESMO lugar, mesmo com um grupo alheio acrescentado depois', () => {
     const first = planInstall(ORCA, CMD, 25);
     if (first.action !== 'install') throw new Error('esperado install');
     const installed = first.file as { hooks: Record<string, unknown[]> };
-    // Outro app acrescenta um grupo DEPOIS do do Habblaud.
+    // Outro app acrescenta um grupo DEPOIS do do FX Intelligence.
     const later = { hooks: [{ type: 'command', command: 'orca-hook depois' }] };
     installed.hooks.PermissionRequest = [...installed.hooks.PermissionRequest, later];
     const before = JSON.parse(JSON.stringify(installed));
-    const upd = planInstall(installed, hookCommand('/novo/lugar/mod/habblaud-codex/hook.mjs'), 60);
+    const upd = planInstall(installed, hookCommand('/novo/lugar/mod/fx-intelligence-codex/hook.mjs'), 60);
     expect(upd.action).toBe('install');
     if (upd.action !== 'install') return;
     const next = upd.file as { hooks: Record<string, unknown[]> };
@@ -106,21 +106,21 @@ describe('codex-install.ts (funções puras)', () => {
         if (!isOurHandler(g.hooks[0])) expect(next.hooks[event][i], `${event}[${i}]`).toEqual(g);
       });
     }
-    expect(next.hooks.PermissionRequest[2]).toEqual({ hooks: [handlerFor('PermissionRequest', hookCommand('/novo/lugar/mod/habblaud-codex/hook.mjs'), 60)] });
+    expect(next.hooks.PermissionRequest[2]).toEqual({ hooks: [handlerFor('PermissionRequest', hookCommand('/novo/lugar/mod/fx-intelligence-codex/hook.mjs'), 60)] });
     expect(next.hooks.PermissionRequest[3]).toEqual(later);
     expect(installState(installed, CMD, 60)).toMatchObject({ outdated: ['PermissionRequest'], missing: [] });
   });
 
-  it('uninstall: tira só os handlers do Habblaud; de volta ao original; avisa quando um grupo alheio muda de posição', () => {
+  it('uninstall: tira só os handlers do FX Intelligence; de volta ao original; avisa quando um grupo alheio muda de posição', () => {
     const p = planInstall(ORCA, CMD, 25);
     if (p.action !== 'install') throw new Error('esperado install');
-    expect(planUninstall(p.file)).toEqual({ action: 'uninstall', file: ORCA, message: 'hooks do Habblaud removidos', shifted: [] });
+    expect(planUninstall(p.file)).toEqual({ action: 'uninstall', file: ORCA, message: 'hooks do FX Intelligence removidos', shifted: [] });
     const withLater = JSON.parse(JSON.stringify(p.file));
     withLater.hooks.Stop.push({ hooks: [{ type: 'command', command: 'orca-hook depois' }] });
     const u = planUninstall(withLater);
     expect(u.action === 'uninstall' && u.shifted).toEqual(['Stop']);
     expect(planUninstall(ORCA)).toEqual({ action: 'none', message: 'não estava instalado' });
-    // Arquivo que só tinha o Habblaud: volta a {}.
+    // Arquivo que só tinha o FX Intelligence: volta a {}.
     const only = planInstall({}, CMD, 25);
     expect(only.action === 'install' && planUninstall(only.file)).toMatchObject({ action: 'uninstall', file: {} });
   });
@@ -137,7 +137,7 @@ describe('codex-install.ts (funções puras)', () => {
   it('parseArgs', () => {
     expect(parseArgs(['install'], {})).toEqual({ command: 'install', dryRun: false, account: undefined, port: 4747, waitS: DEFAULT_WAIT_S });
     expect(parseArgs(['status', '--port', '4851', '--espera', '60', '--conta', '.codex', '--dry-run'], {})).toEqual({ command: 'status', dryRun: true, account: '.codex', port: 4851, waitS: 60 });
-    expect(parseArgs(['install'], { HABBLAUD_PORT: '4848' })).toMatchObject({ port: 4848 });
+    expect(parseArgs(['install'], { FX_PORT: '4848' })).toMatchObject({ port: 4848 });
     expect(parseArgs(['--help'], {})).toBe('help');
     expect(() => parseArgs([], {})).toThrow(/install, uninstall ou status/);
     expect(() => parseArgs(['install', '--espera', '4'], {})).toThrow(/--espera/);
@@ -158,30 +158,30 @@ describe('codex-install.ts (funções puras)', () => {
     expect(chooseNode(probe, ['/opt/homebrew/bin/node'])).toEqual({ login: 'v22.12.0' });
     // Nenhum 22+: `node` mesmo (o instalador avisa).
     expect(chooseNode(() => undefined, ['/x/node'])).toEqual({ login: undefined });
-    expect(hookCommand('/repo/mod/habblaud-codex/hook.mjs', '/opt/homebrew/bin/node')).toBe('"/opt/homebrew/bin/node" "/repo/mod/habblaud-codex/hook.mjs"');
-    expect(scriptPathOf('"/opt/homebrew/bin/node" "/repo/mod/habblaud-codex/hook.mjs"')).toBe('/repo/mod/habblaud-codex/hook.mjs');
+    expect(hookCommand('/repo/mod/fx-intelligence-codex/hook.mjs', '/opt/homebrew/bin/node')).toBe('"/opt/homebrew/bin/node" "/repo/mod/fx-intelligence-codex/hook.mjs"');
+    expect(scriptPathOf('"/opt/homebrew/bin/node" "/repo/mod/fx-intelligence-codex/hook.mjs"')).toBe('/repo/mod/fx-intelligence-codex/hook.mjs');
   });
 
   it('Windows: node "<hook>" com aspas duplas e barras / (roda no PowerShell e no cmd, que não entendem aspas simples)', () => {
-    const script = 'C:\\Users\\a\\habblaud\\mod\\habblaud-codex\\hook.mjs';
+    const script = 'C:\\Users\\a\\fx-intelligence\\mod\\fx-intelligence-codex\\hook.mjs';
     const win = hookCommand(script, undefined, 'win32');
-    expect(win).toBe('node "C:/Users/a/habblaud/mod/habblaud-codex/hook.mjs"');
+    expect(win).toBe('node "C:/Users/a/fx-intelligence/mod/fx-intelligence-codex/hook.mjs"');
     // Com um Node escolhido (fora do PATH): "<node>" "<hook>", sem & (o instalador avisa).
-    expect(hookCommand(script, 'C:\\Program Files\\nodejs\\node.exe', 'win32')).toBe('"C:/Program Files/nodejs/node.exe" "C:/Users/a/habblaud/mod/habblaud-codex/hook.mjs"');
-    expect(scriptPathOf(win)).toBe('C:/Users/a/habblaud/mod/habblaud-codex/hook.mjs');
+    expect(hookCommand(script, 'C:\\Program Files\\nodejs\\node.exe', 'win32')).toBe('"C:/Program Files/nodejs/node.exe" "C:/Users/a/fx-intelligence/mod/fx-intelligence-codex/hook.mjs"');
+    expect(scriptPathOf(win)).toBe('C:/Users/a/fx-intelligence/mod/fx-intelligence-codex/hook.mjs');
     expect(isOurHandler({ type: 'command', command: win })).toBe(true);
     // Nos outros sistemas, como antes: caminho com `\` vai entre aspas simples (shell POSIX).
-    expect(hookCommand('/r/a\\b/mod/habblaud-codex/hook.mjs', undefined, 'linux')).toBe("node '/r/a\\b/mod/habblaud-codex/hook.mjs'");
+    expect(hookCommand('/r/a\\b/mod/fx-intelligence-codex/hook.mjs', undefined, 'linux')).toBe("node '/r/a\\b/mod/fx-intelligence-codex/hook.mjs'");
   });
 
   it('Windows: node "<hook com />" roda no PowerShell, no cmd e no sh; com outro Node, "<node>" "<hook>" sem &', () => {
     const short = windowsHookCommand(WIN_REPO_HOOK);
-    expect(short).toBe('node "D:/repo/habblaud/mod/habblaud-codex/hook.mjs"');
+    expect(short).toBe('node "D:/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs"');
     const chosen = windowsHookCommand(WIN_REPO_HOOK, NODE_WIN);
-    expect(chosen).toBe('"C:/Program Files/nodejs/node.exe" "D:/repo/habblaud/mod/habblaud-codex/hook.mjs"');
+    expect(chosen).toBe('"C:/Program Files/nodejs/node.exe" "D:/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs"');
     for (const c of [short, chosen]) {
       expect(isOurHandler({ command: c })).toBe(true);
-      expect(scriptPathOf(c)).toBe('D:/repo/habblaud/mod/habblaud-codex/hook.mjs');
+      expect(scriptPathOf(c)).toBe('D:/repo/fx-intelligence/mod/fx-intelligence-codex/hook.mjs');
     }
   });
 
@@ -317,7 +317,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
   const winCmd = `node "${slash(HOOK_SCRIPT)}"`;
   const installed = (acc: string, event = 'PermissionRequest'): string => read(acc).hooks[event].at(-1).hooks[0].command;
 
-  it('descobre ~/.codex* do Codex (e CODEX_HOME); HABBLAUD_CODEX_DIRS substitui e recusa pasta do Claude Code', () => {
+  it('descobre ~/.codex* do Codex (e CODEX_HOME); FX_CODEX_DIRS substitui e recusa pasta do Claude Code', () => {
     expect(discoverCodexHomes({}, home).dirs).toEqual([join(home, '.codex'), join(home, '.codex-trabalho')]);
     const extra = join(tmp.dir, 'outra-conta');
     mkdirSync(extra);
@@ -325,22 +325,22 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     expect(discoverCodexHomes({ CODEX_HOME: extra }, home).dirs).toEqual([join(home, '.codex'), join(home, '.codex-trabalho')]);
     mkdirSync(join(extra, 'thread-writer-locks'));
     expect(discoverCodexHomes({ CODEX_HOME: extra }, home).dirs).toEqual([extra, join(home, '.codex'), join(home, '.codex-trabalho')]);
-    expect(discoverCodexHomes({ HABBLAUD_CODEX_DIRS: `${extra}, ~/.claude, /nao/existe` }, home)).toEqual({ dirs: [extra], refused: [join(home, '.claude')] });
+    expect(discoverCodexHomes({ FX_CODEX_DIRS: `${extra}, ~/.claude, /nao/existe` }, home)).toEqual({ dirs: [extra], refused: [join(home, '.claude')] });
   });
 
-  it('install: backup, grupos alheios intactos, config.toml intocado, ~/.habblaud/codex-hook.json gravado; de novo = nada a fazer', async () => {
+  it('install: backup, grupos alheios intactos, config.toml intocado, ~/.fx-intelligence/codex-hook.json gravado; de novo = nada a fazer', async () => {
     expect(await exec('install', { port: 4851, waitS: 40 })).toBe(0);
     const c = read('.codex');
     for (const [event, list] of Object.entries(ORCA.hooks)) list.forEach((g, i) => expect(c.hooks[event][i]).toEqual(g));
     expect(c.hooks.PermissionRequest[2]).toEqual({ hooks: [handlerFor('PermissionRequest', cmd, 40)] });
     expect(read('.codex-trabalho').hooks.SessionStart).toEqual([{ hooks: [handlerFor('SessionStart', cmd, 40)] }]);
-    expect(JSON.parse(readFileSync(join(home, '.codex', 'hooks.json.habblaud-backup-20261009-093000'), 'utf8'))).toEqual(ORCA);
+    expect(JSON.parse(readFileSync(join(home, '.codex', 'hooks.json.fx-intelligence-backup-20261009-093000'), 'utf8'))).toEqual(ORCA);
     expect(readFileSync(join(home, '.codex', 'config.toml'), 'utf8')).toBe(configToml);
     expect(existsSync(join(home, '.codex-trabalho', 'config.toml'))).toBe(false);
     expect(existsSync(join(home, '.claude', 'hooks.json'))).toBe(false);
-    expect(JSON.parse(readFileSync(join(home, '.habblaud', 'codex-hook.json'), 'utf8'))).toEqual({ port: 4851, permissionTimeoutS: 40 });
+    expect(JSON.parse(readFileSync(join(home, '.fx-intelligence', 'codex-hook.json'), 'utf8'))).toEqual({ port: 4851, permissionTimeoutS: 40 });
     const text = out.join('\n');
-    expect(text).toContain('abra o Codex e aprove os hooks do Habblaud em /hooks');
+    expect(text).toContain('abra o Codex e aprove os hooks do FX Intelligence em /hooks');
     expect(text).not.toMatch(/trusted_hash/);
 
     out = [];
@@ -350,12 +350,12 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     expect(readdirSync(join(home, '.codex')).filter((f) => f.includes('backup'))).toHaveLength(1);
   });
 
-  it('--conta, --dry-run, status (com o Habblaud no ar ou não) e uninstall devolvendo o original', async () => {
+  it('--conta, --dry-run, status (com o FX Intelligence no ar ou não) e uninstall devolvendo o original', async () => {
     const before = readFileSync(join(home, '.codex', 'hooks.json'), 'utf8');
     await exec('install', { dryRun: true });
     expect(readFileSync(join(home, '.codex', 'hooks.json'), 'utf8')).toBe(before);
     expect(existsSync(join(home, '.codex-trabalho', 'hooks.json'))).toBe(false);
-    expect(existsSync(join(home, '.habblaud', 'codex-hook.json'))).toBe(false);
+    expect(existsSync(join(home, '.fx-intelligence', 'codex-hook.json'))).toBe(false);
     expect(out.join('\n')).toContain('simulação');
 
     out = [];
@@ -384,7 +384,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     expect(await exec('install')).toBe(0);
     out = [];
     expect(await exec('install', { account: '.codex', waitS: 60 })).toBe(0);
-    expect(out.join('\n')).toContain('! .codex-trabalho: o Habblaud está lá com outra espera; rode npm run codex:install sem --conta para alinhar.');
+    expect(out.join('\n')).toContain('! .codex-trabalho: o FX Intelligence está lá com outra espera; rode npm run codex:install sem --conta para alinhar.');
     out = [];
     expect(await exec('install', { waitS: 60 })).toBe(0);
     expect(out.join('\n')).not.toContain('outra espera');
@@ -469,7 +469,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     const warning = /tem \$, crase ou %/;
     const win: Partial<RunContext> = { platform: 'win32', nodeProbe: versions({ PATH: 'v24.16.0' }) };
     const before = readFileSync(join(home, '.codex', 'hooks.json'), 'utf8');
-    for (const hookPath of ['C:\\Users\\a$b\\habblaud\\mod\\habblaud-codex\\hook.mjs', 'C:\\Users\\a`b\\habblaud\\mod\\habblaud-codex\\hook.mjs', 'C:\\Users\\50%\\habblaud\\mod\\habblaud-codex\\hook.mjs']) {
+    for (const hookPath of ['C:\\Users\\a$b\\fx-intelligence\\mod\\fx-intelligence-codex\\hook.mjs', 'C:\\Users\\a`b\\fx-intelligence\\mod\\fx-intelligence-codex\\hook.mjs', 'C:\\Users\\50%\\fx-intelligence\\mod\\fx-intelligence-codex\\hook.mjs']) {
       out = [];
       expect(await exec('install', {}, {}, undefined, { ...win, hookPath }), hookPath).toBe(1);
       expect(out.join('\n'), hookPath).toMatch(warning);
@@ -490,7 +490,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     expect(await exec('install', { dryRun: true }, {}, undefined, win)).toBe(0);
     expect(out.join('\n')).not.toMatch(warning);
     out = [];
-    expect(await exec('install', { dryRun: true }, {}, undefined, { hookPath: '/home/a$b/habblaud/mod/habblaud-codex/hook.mjs' })).toBe(0);
+    expect(await exec('install', { dryRun: true }, {}, undefined, { hookPath: '/home/a$b/fx-intelligence/mod/fx-intelligence-codex/hook.mjs' })).toBe(0);
     expect(out.join('\n')).not.toMatch(warning);
   });
 
@@ -501,20 +501,20 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     expect(await exec('install', { account: '.codex' })).toBe(0);
     expect(read('.codex').hooks.Stop).toEqual(file.hooks.Stop);
     let text = out.join('\n');
-    expect(text).toContain('! .codex (~/.codex/hooks.json): mais de uma cópia do hook do Habblaud em Stop');
+    expect(text).toContain('! .codex (~/.codex/hooks.json): mais de uma cópia do hook do FX Intelligence em Stop');
     expect(text).toContain('mudaria a posição do hook de outro app');
     expect(text).not.toContain('mudaram de posição');
     out = [];
     await exec('status', { account: '.codex' });
     text = out.join('\n');
-    expect(text).toContain('mais de uma cópia do hook do Habblaud em Stop');
+    expect(text).toContain('mais de uma cópia do hook do FX Intelligence em Stop');
     expect(text).toContain('mudaria a posição do hook de outro app');
     expect(text).toMatch(/instalado em 9 de 9 eventos/);
     expect(text).not.toMatch(/diferente do esperado/);
     out = [];
     expect(await exec('install', { account: '.codex' })).toBe(0);
     expect(out.join('\n')).toContain('já instalado');
-    expect(out.join('\n')).toContain('mais de uma cópia do hook do Habblaud em Stop');
+    expect(out.join('\n')).toContain('mais de uma cópia do hook do FX Intelligence em Stop');
   });
 
   it('cópia repetida que dá para tirar: o status manda rodar o install; o install tira sem pedir aprovação nova', async () => {
@@ -524,7 +524,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     writeFileSync(join(home, '.codex', 'hooks.json'), `${JSON.stringify(c, null, 2)}\n`);
     out = [];
     await exec('status', { account: '.codex' });
-    expect(out.join('\n')).toContain('mais de uma cópia do hook do Habblaud em Stop; rode npm run codex:install para tirar as repetidas');
+    expect(out.join('\n')).toContain('mais de uma cópia do hook do FX Intelligence em Stop; rode npm run codex:install para tirar as repetidas');
     out = [];
     expect(await exec('install', { account: '.codex' })).toBe(0);
     expect(read('.codex').hooks.Stop).toHaveLength(ORCA.hooks.Stop.length + 1);
@@ -533,7 +533,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     expect(text).not.toContain('em /hooks');
   });
 
-  it.skipIf(!SH)('o comando instalado roda de verdade: com o Habblaud fora do ar, sai rápido, com 0 e sem saída', async () => {
+  it.skipIf(!SH)('o comando instalado roda de verdade: com o FX Intelligence fora do ar, sai rápido, com 0 e sem saída', async () => {
     await exec('install', { port: 1 });
     const command: string = read('.codex').hooks.PermissionRequest.at(-1).hooks[0].command;
     for (const event of ['PreToolUse', 'PermissionRequest']) {
@@ -566,7 +566,7 @@ describe('codex-install.ts (arquivos, HOME falso)', () => {
     // O Codex usa o pwsh.exe; sem ele (Windows sem PowerShell 7), o powershell.exe 5.1 se comporta igual aqui.
     const ps = findOnPath('pwsh', process.env) ?? findOnPath('powershell', process.env);
     expect(ps).toBeDefined();
-    // HOME falso: o hook lê a porta 1 do ~/.habblaud/codex-hook.json falso (nunca o Habblaud de verdade).
+    // HOME falso: o hook lê a porta 1 do ~/.fx-intelligence/codex-hook.json falso (nunca o FX Intelligence de verdade).
     const env = { PATH: process.env.PATH, PATHEXT: process.env.PATHEXT, SystemRoot: process.env.SystemRoot, HOME: home };
     const runs: Array<[string, string[], boolean]> = [
       [ps!, ['-NoProfile', '-Command', short], false],

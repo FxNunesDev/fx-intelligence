@@ -799,7 +799,7 @@ describe('fonte do Codex: uso do plano', () => {
     expect(usage()).toMatchObject({ fetchedAt: recent, fiveHour: { utilization: 55 } });
   });
 
-  it('conta com sessão aberta: a releitura de 60 s fica de fora (o uso vem da própria sessão)', () => {
+  it('conta com sessão aberta e ociosa: a releitura também pega o uso mais novo de outra sessão curta', () => {
     const ctx = setup();
     const at = ctx.now() - 60_000;
     ctx.home.rollout(T, [R.meta(T, { at }), R.tokens({ input: 1, output: 1, at, rateLimits: { primary: { used: 20 } } })]);
@@ -810,7 +810,7 @@ describe('fonte do Codex: uso do plano', () => {
     ctx.home.rollout(T3, [R.meta(T3, { at: at + 30_000 }), R.tokens({ input: 1, output: 1, at: at + 30_000, rateLimits: { primary: { used: 70 } } })], { archived: true });
     ctx.advance(USAGE_RESCAN_MS);
     ctx.poll();
-    expect(ctx.accounts.list(new Map())[0].usage).toMatchObject({ fetchedAt: at, fiveHour: { utilization: 20 } });
+    expect(ctx.accounts.list(new Map())[0].usage).toMatchObject({ fetchedAt: at + 30_000, fiveHour: { utilization: 70 } });
   });
 });
 
@@ -933,7 +933,7 @@ describe('fonte do Codex: eventos de hook', () => {
     const ctx = setup({
       names: ['.codex', '.codex-b'],
       env: (dirs) => ({
-        HABBLAUD_ACCOUNTS: JSON.stringify([
+        FX_ACCOUNTS: JSON.stringify([
           { id: '.codex', provider: 'codex', configDir: '/Users/host/.codex', mountDir: dirs[0], short: 'CX', name: 'Codex CX', color: '#111111' },
           { id: '.codex-b', provider: 'codex', configDir: '/Users/host/.codex-b', mountDir: dirs[1], short: 'CB', name: 'Codex CB', color: '#222222' },
         ]),
@@ -2117,7 +2117,7 @@ describe('fonte do Codex: rótulo do send_message pelo destino', () => {
 
 describe('scanPrefix do Codex', () => {
   it('ignora linha acima do teto e lê as vizinhas', async () => {
-    const dir = join(tmpdir(), `habblaud-codex-prefix-${process.pid}`);
+    const dir = join(tmpdir(), `fx-intelligence-codex-prefix-${process.pid}`);
     mkdirSync(dir, { recursive: true });
     const warn = vi.spyOn(log, 'warnOnce').mockImplementation(() => {});
     try {

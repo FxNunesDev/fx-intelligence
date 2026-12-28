@@ -40,7 +40,7 @@ export function parseExternalEvent(raw: unknown): ExternalEvent {
   if (!r) throw new HttpError(400, tr('esperado um objeto JSON com tool, session e event'));
   const tool = optStr(r, 'tool', 32)?.toLowerCase();
   if (!tool || !TOOL_RE.test(tool)) throw new HttpError(400, tr('tool precisa ser um nome curto com letras minúsculas, números e hífen (ex.: grok)'));
-  if (RESERVED_TOOLS.has(tool)) throw new HttpError(400, tr('{0} já tem suporte próprio no Habblaud: use o mod ou os hooks dele', [tool]));
+  if (RESERVED_TOOLS.has(tool)) throw new HttpError(400, tr('{0} já tem suporte próprio no FX Intelligence: use o mod ou os hooks dele', [tool]));
   const session = optStr(r, 'session', 200);
   if (!session) throw new HttpError(400, tr('session é obrigatório (um id estável da sessão)'));
   const event = optStr(r, 'event', 20) as ExternalEventName | undefined;
@@ -78,7 +78,7 @@ export function parseExternalEvent(raw: unknown): ExternalEvent {
 export async function handleExternalEvent(req: IncomingMessage, res: ServerResponse, live: ExternalLive | undefined): Promise<void> {
   const ev = parseExternalEvent(await readJson(req));
   if (!live) {
-    sendJson(res, 404, { error: tr('agentes externos desligados (HABBLAUD_EXTERNAL=0)') });
+    sendJson(res, 404, { error: tr('agentes externos desligados (FX_EXTERNAL=0)') });
     return;
   }
   let result;

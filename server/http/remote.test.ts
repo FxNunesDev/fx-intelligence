@@ -41,34 +41,34 @@ const CREDS = { user: 'ana', password: PASSWORD };
 const TLS_FILES = (p: string) => p.endsWith('server.key') || p.endsWith('server.crt');
 
 describe('parseRemoteConfig', () => {
-  const base = { HABBLAUD_REMOTE_USER: 'ana', HABBLAUD_REMOTE_PASSWORD_HASH: HASH_TEXT };
+  const base = { FX_REMOTE_USER: 'ana', FX_REMOTE_PASSWORD_HASH: HASH_TEXT };
   it('fica desligado sem as variáveis', () => {
     expect(parseRemoteConfig({}, false)).toEqual({});
   });
   it('recusa senha em texto puro e hash ausente ou inválido', () => {
-    expect(parseRemoteConfig({ HABBLAUD_REMOTE_USER: 'a', HABBLAUD_REMOTE_PASSWORD: '12345678' }, false).warning).toMatch(/texto puro/);
-    expect(parseRemoteConfig({ HABBLAUD_REMOTE_USER: 'a' }, false).warning).toMatch(/remote:setup/);
-    expect(parseRemoteConfig({ HABBLAUD_REMOTE_USER: 'a', HABBLAUD_REMOTE_PASSWORD_HASH: 'scrypt:1:2' }, false, TLS_FILES).warning).toMatch(/inválido/);
+    expect(parseRemoteConfig({ FX_REMOTE_USER: 'a', FX_REMOTE_PASSWORD: '12345678' }, false).warning).toMatch(/texto puro/);
+    expect(parseRemoteConfig({ FX_REMOTE_USER: 'a' }, false).warning).toMatch(/remote:setup/);
+    expect(parseRemoteConfig({ FX_REMOTE_USER: 'a', FX_REMOTE_PASSWORD_HASH: 'scrypt:1:2' }, false, TLS_FILES).warning).toMatch(/inválido/);
   });
-  it('exige HTTPS: sem certificado não sobe, a menos de HABBLAUD_REMOTE_INSECURE_HTTP=1', () => {
+  it('exige HTTPS: sem certificado não sobe, a menos de FX_REMOTE_INSECURE_HTTP=1', () => {
     expect(parseRemoteConfig(base, false, () => false).warning).toMatch(/HTTPS é obrigatório/);
-    const insecure = parseRemoteConfig({ ...base, HABBLAUD_REMOTE_INSECURE_HTTP: '1' }, false, () => false).config;
+    const insecure = parseRemoteConfig({ ...base, FX_REMOTE_INSECURE_HTTP: '1' }, false, () => false).config;
     expect(insecure?.tls).toBeUndefined();
   });
   it('liga com padrões: porta 4748, só permissões, certificado da pasta padrão', () => {
     const { config } = parseRemoteConfig({ ...base, HOME: '/h' }, false, TLS_FILES);
     expect(config).toMatchObject({ port: 4748, host: '0.0.0.0', user: 'ana' });
-    expect(config?.tls?.certFile).toBe(join('/h', '.habblaud', 'remote-tls', 'server', 'server.crt'));
+    expect(config?.tls?.certFile).toBe(join('/h', '.fx-intelligence', 'remote-tls', 'server', 'server.crt'));
     expect([...config!.allow]).toEqual(['permissions']);
   });
   it('no Docker ignora porta e host (o container escuta sempre em 0.0.0.0:4748) e lê o certificado de /remote-tls', () => {
-    const env = { ...base, HABBLAUD_REMOTE_PORT: '9999', HABBLAUD_REMOTE_HOST: '10.0.0.1' };
+    const env = { ...base, FX_REMOTE_PORT: '9999', FX_REMOTE_HOST: '10.0.0.1' };
     const docker = parseRemoteConfig(env, true, TLS_FILES).config;
     expect(docker).toMatchObject({ port: 4748, host: '0.0.0.0' });
     expect(docker?.tls?.dir).toBe('/remote-tls');
     expect(parseRemoteConfig(env, false, TLS_FILES).config).toMatchObject({ port: 9999, host: '10.0.0.1' });
   });
-  it('HABBLAUD_REMOTE_ALLOW: lista, ignora nomes desconhecidos, "none" = só ver', () => {
+  it('FX_REMOTE_ALLOW: lista, ignora nomes desconhecidos, "none" = só ver', () => {
     expect([...parseAllow('messages, Terminal, bogus')]).toEqual(['messages', 'terminal']);
     expect([...parseAllow('none')]).toEqual([]);
     expect([...parseAllow('')]).toEqual(['permissions']);
@@ -278,8 +278,8 @@ describe('clientSource e parseTrustProxy', () => {
   });
 
   it('parseRemoteConfig preenche trustProxy só com a variável', () => {
-    const base = { HABBLAUD_REMOTE_USER: 'ana', HABBLAUD_REMOTE_PASSWORD_HASH: HASH_TEXT };
-    const on = parseRemoteConfig({ ...base, HABBLAUD_REMOTE_TRUST_PROXY: '10.0.0.1,lixo' }, false, TLS_FILES).config;
+    const base = { FX_REMOTE_USER: 'ana', FX_REMOTE_PASSWORD_HASH: HASH_TEXT };
+    const on = parseRemoteConfig({ ...base, FX_REMOTE_TRUST_PROXY: '10.0.0.1,lixo' }, false, TLS_FILES).config;
     expect([...on!.trustProxy]).toEqual(['10.0.0.1']);
     expect(on!.trustProxyInvalid).toEqual(['lixo']);
     expect(parseRemoteConfig(base, false, TLS_FILES).config!.trustProxy.size).toBe(0);
@@ -288,7 +288,7 @@ describe('clientSource e parseTrustProxy', () => {
 
 describe('readCookie', () => {
   it('acha o cookie pelo nome', () => {
-    expect(readCookie('a=1; habblaud_remote=v1.x.y; b=2', COOKIE)).toBe('v1.x.y');
+    expect(readCookie('a=1; fx_intelligence_remote=v1.x.y; b=2', COOKIE)).toBe('v1.x.y');
     expect(readCookie(undefined, COOKIE)).toBeUndefined();
   });
 });
@@ -375,7 +375,7 @@ async function start(allow: RemoteFeature[] = ['permissions'], opts: { trustProx
   });
   const page = (_req: http.IncomingMessage, res: http.ServerResponse) => {
     res.writeHead(200, { 'Content-Type': 'text/html' });
-    res.end('<!doctype html><title>Habblaud</title>');
+    res.end('<!doctype html><title>FXIntelligence</title>');
   };
   const local = http.createServer((req, res) => {
     if (guard(req, res)) return;
@@ -462,6 +462,7 @@ describe('porta remota', () => {
       ['POST', '/api/codex/events'],
       ['POST', '/api/host/files/poll'],
       ['POST', '/api/host/spawn/poll'],
+      ['POST', '/api/relay'],
     ];
     for (const [method, path] of blocked) {
       const r = await request(s.remoteBase, path, { method, headers, ...(method === 'POST' ? { body: {} } : {}) });
@@ -480,7 +481,7 @@ describe('porta remota', () => {
     expect((await request(s.localBase, '/api/pty')).status).toBe(200);
   });
 
-  it('Habblaud World: nenhuma rota pela porta do celular, nem logado com tudo liberado e Host imitando localhost', async () => {
+  it('FX World: nenhuma rota pela porta do celular, nem logado com tudo liberado e Host imitando localhost', async () => {
     const s = await start(['permissions', 'messages', 'terminal', 'spawn']);
     const cookie = await login(s.remoteBase);
     const headers = { Cookie: cookie, Host: 'localhost' };
@@ -518,7 +519,7 @@ describe('porta remota', () => {
     }
     expect(s.worldCalls).toEqual([]);
     expect(JSON.parse((await request(s.remoteBase, '/api/access', { headers })).body).world).toBe(false);
-    // Na porta local, com Host local, as rotas chegam ao Habblaud World.
+    // Na porta local, com Host local, as rotas chegam ao FX World.
     expect((await request(s.localBase, '/api/world/status')).status).toBe(200);
     expect((await request(s.localBase, '/api/world/status', { headers: { Host: '192.168.0.10:4747' } })).status).toBe(403);
     expect(s.worldCalls).toEqual(['GET /api/world/status']);
@@ -638,13 +639,13 @@ describe('porta remota', () => {
     ] as const) {
       const r = await request(h.remoteBase, path, { method: 'POST', headers, body });
       expect(r.status, path).toBe(403);
-      expect(JSON.parse(r.body).error).toMatch(/HABBLAUD_REMOTE_ALLOW/);
+      expect(JSON.parse(r.body).error).toMatch(/FX_REMOTE_ALLOW/);
     }
     expect((await request(h.remoteBase, '/api/agents/x/terminal', { headers })).status).toBe(403);
     expect((await request(h.remoteBase, '/api/sessions/recent', { headers })).status).toBe(403);
   });
 
-  it('HABBLAUD_REMOTE_ALLOW=messages libera mensagens e "none" tira até as permissões', async () => {
+  it('FX_REMOTE_ALLOW=messages libera mensagens e "none" tira até as permissões', async () => {
     const withMessages = await start(['messages']);
     const c1 = await login(withMessages.remoteBase);
     expect((await request(withMessages.remoteBase, '/api/messages', { method: 'POST', headers: { Cookie: c1 }, body: {} })).status).toBe(200);
@@ -782,7 +783,7 @@ describe('freio por origem na porta remota (HTTP)', () => {
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
     const owner = await tryLogin(s.remoteBase, { 'X-Forwarded-For': '198.51.100.7' }, CREDS);
     expect(owner.status).toBe(200);
-    expect(owner.headers['set-cookie']?.[0]).toMatch(/habblaud_remote=/);
+    expect(owner.headers['set-cookie']?.[0]).toMatch(/fx_intelligence_remote=/);
   });
 
   it('sem proxy confiável, trocar o X-Forwarded-For não escapa do freio', async () => {

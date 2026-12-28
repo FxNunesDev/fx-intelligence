@@ -5,7 +5,7 @@
 // - 'codex': rate_limits dos arquivos de sessão do Codex, empurrados pela fonte do Codex (AccountsService.setUsage).
 // Vale sempre a fonte com os números mais recentes (maior fetchedAt). Nenhuma delas lê credenciais
 // nem faz chamadas de rede: são só arquivos que o Claude Code já grava na máquina.
-import type { AccountInfo, AccountUsage, UsageWindow } from '../../shared/types';
+import type { AccountInfo, AccountUsage, UsageWindow, UsageWindowInfo } from '../../shared/types';
 
 export type UsageSource = AccountUsage['source'];
 export type UsageStatus = AccountInfo['usageStatus'];
@@ -54,10 +54,20 @@ export function usageFromWindows(raw: unknown, source: UsageSource, fetchedAt: n
   const week = parseWindow(r.seven_day);
   const opus = parseWindow(r.seven_day_opus);
   const sonnet = parseWindow(r.seven_day_sonnet);
-  if (five) usage.fiveHour = five;
-  if (week) usage.sevenDay = week;
+  const windows: UsageWindowInfo[] = [];
+  if (five) {
+    usage.fiveHour = five;
+    windows.push({ windowMinutes: 300, usedPercent: five.utilization, ...(five.resetsAt !== undefined ? { resetsAt: five.resetsAt } : {}) });
+  }
+  if (week) {
+    usage.sevenDay = week;
+    windows.push({ windowMinutes: 10080, usedPercent: week.utilization, ...(week.resetsAt !== undefined ? { resetsAt: week.resetsAt } : {}) });
+  }
   if (opus) usage.sevenDayOpus = opus;
   if (sonnet) usage.sevenDaySonnet = sonnet;
+  // `windows` preserva quais medidores o plano tem mesmo depois do rollover dos campos fixos: o cartão mostra
+  // "— renovada" em vez de perder as janelas e cair em "sem dados de uso".
+  if (windows.length) usage.windows = windows;
   return five || week || opus || sonnet ? usage : undefined;
 }
 
@@ -71,10 +81,11 @@ export function usageFromCache(cached: unknown): AccountUsage | undefined {
 }
 
 /**
- * Janelas cujo reinício já passou desde a coleta ficam SEM DADOS (os campos fixos fiveHour/sevenDay... são
+ * Janelas cujo reinício já passou desde a coleta ficam sem percentual (os campos fixos fiveHour/sevenDay... são
  * omitidos): o percentual antigo não vale mais e não dá para saber quanto já foi usado na janela nova — exibir 0%
- * faria a cota parecer cheia. Voltam a aparecer quando a fonte trouxer números novos. A lista `windows` (Codex) fica
- * inteira: é ela que diz quais medidores o plano tem, e o cliente mostra "—" na janela cujo `resetsAt` já passou.
+ * faria a cota parecer cheia. Voltam a aparecer quando a fonte trouxer números novos. A lista `windows` (Codex e
+ * Claude Code) fica inteira: é ela que diz quais medidores o plano tem, e o cliente mostra "—" na janela cujo
+ * `resetsAt` já passou.
  */
 export function rollover(usage: AccountUsage, now: number): AccountUsage {
   const out: AccountUsage = { ...usage };
@@ -94,11 +105,12 @@ export interface UsageView {
 export class UsageStore {
   private entries = new Map<string, Map<UsageSource, AccountUsage>>();
 
-  /** Registra números de uma fonte. Devolve true se algo mudou. */
+  /** Registra números de uma fonte. Devolve true se algo mudou. Um leitura mais antiga nunca sobrescreve a mais nova. */
   set(accountId: string, usage: AccountUsage): boolean {
     let m = this.entries.get(accountId);
     if (!m) this.entries.set(accountId, (m = new Map()));
     const prev = m.get(usage.source);
+    if (prev && prev.fetchedAt > usage.fetchedAt) return false;
     m.set(usage.source, usage);
     return JSON.stringify(prev) !== JSON.stringify(usage);
   }

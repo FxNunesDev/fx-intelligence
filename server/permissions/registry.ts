@@ -1,7 +1,7 @@
 // Responder pelo escritório: registro dos pedidos de permissão pendentes.
 //
-// O hook PermissionRequest do Claude Code (mod/habblaud-permissoes/hooks/permission-hook.mjs, pelo plugin
-// habblaud-permissoes ou pelo npm run hooks:install) manda cada pedido para POST /api/permissions e fica esperando a decisão em GET /api/permissions/:id/wait (long-poll).
+// O hook PermissionRequest do Claude Code (mod/fx-intelligence-permissoes/hooks/permission-hook.mjs, pelo plugin
+// fx-intelligence-permissoes ou pelo npm run hooks:install) manda cada pedido para POST /api/permissions e fica esperando a decisão em GET /api/permissions/:id/wait (long-poll).
 // A página responde em POST /api/permissions/:id/decision. O registro:
 // - só aceita o pedido se alguma página local estiver aberta e a sessão for conhecida (senão o hook sai
 //   na hora e o terminal segue normal);
@@ -11,7 +11,7 @@
 // - descarta pedidos órfãos: tempo limite do hook, hook que morreu (sem ninguém esperando), agente que
 //   saiu e pedido respondido no próprio terminal (o tool_result aparece no transcript).
 //
-// O Codex usa as mesmas rotas (hook PermissionRequest de mod/habblaud-codex/hook.mjs, com `provider: "codex"` e a
+// O Codex usa as mesmas rotas (hook PermissionRequest de mod/fx-intelligence-codex/hook.mjs, com `provider: "codex"` e a
 // conta no corpo). Diferenças: o agente casa pelo thread (agent_id ?? session_id) entre os agentes do Codex; sem
 // sugestões nem perguntas; recusar só com motivo (sem interromper); sem a busca da resposta no transcript (no Codex o
 // terminal só pede a aprovação depois que o hook termina, então ela nunca é respondida lá enquanto ele espera).
@@ -27,7 +27,7 @@ import { homedir } from 'node:os';
 import { askRealCount, describeTool, maskSecrets, truncate } from '../../shared/activity';
 import { answerSummary, checkAnswers } from '../../shared/answers';
 import { explainForLayperson } from '../../shared/explain';
-import type { Activity, AgentInfo, CodexDecision, PermissionAnswer, PermissionDecision, PermissionRequestInfo, PlainExplanation } from '../../shared/types';
+import type { Activity, AgentInfo, CodexDecision, PermissionAnswer, PermissionDecision, PermissionRequestInfo, PlainExplanation, Provider, TerminalInputKind } from '../../shared/types';
 import { errMsg, log } from '../log';
 import { toolView } from '../sources/terminal';
 import { codexToolView } from './codex';
@@ -51,7 +51,7 @@ export const SCAN_EVERY_MS = 1_000;
 export const LEFT_WAITING_MS = 3_000;
 export const MAX_PENDING = 32;
 /**
- * Espera longa (HABBLAUD_PERMISSION_TIMEOUT acima do padrão) sem nenhuma página que responda há este tempo, e sem
+ * Espera longa (FX_PERMISSION_TIMEOUT acima do padrão) sem nenhuma página que responda há este tempo, e sem
  * celular que possa entrar depois: o pedido volta ao terminal (senão ficaria até 24 h onde ninguém o vê; nos
  * subagentes em segundo plano o terminal só mostra o diálogo quando o hook termina).
  */
@@ -64,10 +64,10 @@ const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
 /** Justificativa do pedido (app-server) no detalhe da atividade. */
 const REASON_MAX = 300;
 const PARALLEL_DONE: Readonly<Record<CodexDecision, string>> = {
-  accept: tr('Aprovado no Habblaud'),
-  acceptForSession: tr('Aprovado no Habblaud (nesta sessão)'),
-  decline: tr('Recusado no Habblaud'),
-  cancel: tr('Recusado no Habblaud (e interrompido)'),
+  accept: tr('Aprovado no FX Intelligence'),
+  acceptForSession: tr('Aprovado no FX Intelligence (nesta sessão)'),
+  decline: tr('Recusado no FX Intelligence'),
+  cancel: tr('Recusado no FX Intelligence (e interrompido)'),
 };
 
 /** O que o registro usa do Office (interface mínima: facilita os testes). */
@@ -100,7 +100,7 @@ export interface RegistryOptions {
   /** Pasta pessoal do usuário, para dizer "no caderno interno do Claude Code" em vez do caminho (padrão: os.homedir()). */
   home?: () => string | undefined;
   /**
-   * Refina a explicação em linguagem de leigo (HABBLAUD_EXPLICAR=claude, permissions/explain-claude.ts): devolve o
+   * Refina a explicação em linguagem de leigo (FX_EXPLICAR=claude, permissions/explain-claude.ts): devolve o
    * `what` novo ou undefined para ficar com o heurístico. Roda depois do registro; o risco nunca muda.
    */
   refine?: (info: PermissionRequestInfo, plain: PlainExplanation) => Promise<string | undefined>;
@@ -122,7 +122,7 @@ export type ReleaseReason = 'terminal' | 'answered' | 'expired' | 'orphan' | 'go
 export interface ParallelRequestInput {
   /** Chave única do pedido no canal (ex.: `<conta>:<requestId>`). */
   key: string;
-  /** Conta do Codex (id do Habblaud, já desambiguado) e thread. */
+  /** Conta do Codex (id do FX Intelligence, já desambiguado) e thread. */
   account: string;
   threadId: string;
   tool: string; // 'exec_command' | 'apply_patch' (nomes do codexToolView)
@@ -137,6 +137,30 @@ export interface ParallelSink {
   decide(key: string, decision: CodexDecision): Promise<'ok' | 'gone' | 'unavailable'>;
   /** A thread é atendida pelo canal paralelo agora (o hook deve sair sem decidir). */
   owns(account: string, threadId: string): boolean;
+}
+
+/**
+ * Pedido de aprovação de outra fonte que não usa o hook (ex.: OpenCode, cujo pedido chega pelo stream de eventos):
+ * o registro mostra o cartão e repassa a decisão ao sink; a fonte avisa com resolveExternal quando o provedor
+ * confirmar (permission.replied) ou o pedido sumir.
+ */
+export interface ExternalRequestInput {
+  provider: Provider;
+  /** Chave única do pedido no provedor (ex.: `<sessão>:<requestId>`). */
+  key: string;
+  agentId: string;
+  sessionId: string;
+  tool: string;
+  title: string;
+  text: string;
+  icon: string;
+  input?: string;
+  inputKind?: TerminalInputKind;
+}
+
+/** Sink de um pedido externo (OpenCode): recebe a decisão do escritório e responde ao provedor. */
+export interface ExternalRequestSink {
+  decide(decision: PermissionDecision): Promise<'ok' | 'gone' | 'unavailable'>;
 }
 
 /**
@@ -188,6 +212,8 @@ interface Pending {
   resolvedAt?: number;
   /** Pedido 'parallel' (canal do app-server). Nele, `sessionId` é a thread. */
   parallel?: ParallelState;
+  /** Pedido externo (ex.: OpenCode) sem hook esperando: a resposta vai pelo sink. */
+  external?: ExternalState;
 }
 
 interface ParallelState {
@@ -195,6 +221,13 @@ interface ParallelState {
   /** Decisão do escritório a caminho do app-server ou já entregue (uma só por pedido). */
   sent?: CodexDecision;
   /** Quando o app-server aceitou a decisão daqui (o cartão espera o resolveParallel). */
+  sentAt?: number;
+}
+
+interface ExternalState {
+  key: string;
+  sink: ExternalRequestSink;
+  sent?: boolean;
   sentAt?: number;
 }
 
@@ -398,6 +431,59 @@ export class PermissionRegistry {
     else this.byKey.delete(key);
   }
 
+  /**
+   * Pedido externo (OpenCode): sem hook esperando, sem prazo. A mesma `key` em aberto devolve o mesmo id (o
+   * provedor pode reenviar o pedido). O agente precisa estar presente no escritório.
+   */
+  registerExternal(req: ExternalRequestInput, sink: ExternalRequestSink): { id: string } | { skip: SkipReason } {
+    const known = this.byKey.get(req.key);
+    if (known !== undefined) return { id: known };
+    const agent = this.opts.office.get(req.agentId);
+    if (!agent || !present(agent)) return { skip: 'unknown-session' };
+    if (this.size >= this.maxPending) return { skip: 'too-many' };
+    const now = this.now();
+    const id = `p-${now.toString(36)}-${++this.seq}-${randomBytes(9).toString('base64url')}`;
+    const info: PermissionRequestInfo = {
+      id,
+      provider: req.provider,
+      tool: req.tool,
+      title: req.title,
+      text: req.text,
+      icon: req.icon,
+      createdAt: now,
+      expiresAt: NO_EXPIRY,
+    };
+    if (req.input !== undefined) info.input = req.input;
+    if (req.inputKind) info.inputKind = req.inputKind;
+    this.pending.set(id, {
+      info,
+      agentId: req.agentId,
+      sessionId: req.sessionId,
+      signature: '',
+      lastScanAt: 0,
+      waiters: new Set(),
+      idleSince: now,
+      external: { key: req.key, sink },
+    });
+    this.byKey.set(req.key, id);
+    this.opts.office.addActivity(
+      req.agentId,
+      { id: `${req.agentId}#perm:${id}`, at: now, kind: 'wait', icon: '✋', text: truncate(tr('Pede permissão: {0}', [req.text]), 46), detail: req.title, tool: 'PermissionRequest' },
+      false,
+    );
+    this.opts.office.noticePermission(req.agentId, req.text);
+    this.opts.office.markDirty();
+    return { id };
+  }
+
+  /** O provedor respondeu/cancelou o pedido externo (evento do OpenCode): o cartão fecha. */
+  resolveExternal(key: string): void {
+    const id = this.byKey.get(key);
+    const p = id === undefined ? undefined : this.pending.get(id);
+    if (p && !p.outcome) this.release(p, 'answered');
+    else this.byKey.delete(key);
+  }
+
   /** Detalhe completo de um pedido em aberto (com os argumentos), ou undefined. */
   detail(id: string): PermissionRequestInfo | undefined {
     const p = this.pending.get(id);
@@ -465,6 +551,7 @@ export class PermissionRegistry {
     }
     if (p.outcome) return 'conflict';
     if (p.parallel) return this.decideParallel(p, p.parallel, d);
+    if (p.external) return this.decideExternal(p, p.external, d);
     // Hook do Codex com o prazo vencido: ele já desistiu (não volta a esperar) e o terminal pede a aprovação; a decisão
     // não chegaria a ninguém. Vale como pedido vencido (o cartão fecha na folga). O hook do Claude Code pode voltar a
     // esperar: lá nada muda.
@@ -486,8 +573,8 @@ export class PermissionRegistry {
     const now = this.now();
     const act: Activity =
       d.behavior === 'allow'
-        ? { id: `${p.agentId}#perm-ok:${id}`, at: now, kind: 'other', icon: '✅', text: d.suggestion !== undefined ? tr('Aprovado no Habblaud (sempre permitir)') : tr('Aprovado no Habblaud'), detail: p.info.title, tool: 'PermissionRequest' }
-        : { id: `${p.agentId}#perm-no:${id}`, at: now, kind: 'wait', icon: '🚫', text: tr('Recusado no Habblaud'), detail: d.message ? `${p.info.title} — ${d.message}` : p.info.title, tool: 'PermissionRequest' };
+        ? { id: `${p.agentId}#perm-ok:${id}`, at: now, kind: 'other', icon: '✅', text: d.suggestion !== undefined ? tr('Aprovado no FX Intelligence (sempre permitir)') : tr('Aprovado no FX Intelligence'), detail: p.info.title, tool: 'PermissionRequest' }
+        : { id: `${p.agentId}#perm-no:${id}`, at: now, kind: 'wait', icon: '🚫', text: tr('Recusado no FX Intelligence'), detail: d.message ? `${p.info.title} — ${d.message}` : p.info.title, tool: 'PermissionRequest' };
     this.opts.office.addActivity(p.agentId, act, false);
     return 'ok';
   }
@@ -501,7 +588,7 @@ export class PermissionRegistry {
     const answers = checkAnswers(questions, raw);
     if (!answers || answers.some((a) => !fitsFormat(p.askFormat?.[a.question], a))) return 'invalid-answer';
     this.resolve(p, { status: 'decided', behavior: 'answer', answers });
-    const act: Activity = { id: `${p.agentId}#perm-answer:${p.info.id}`, at: this.now(), kind: 'other', icon: '💬', text: tr('Respondido no Habblaud'), detail: answerSummary(questions, answers), tool: 'PermissionRequest' };
+    const act: Activity = { id: `${p.agentId}#perm-answer:${p.info.id}`, at: this.now(), kind: 'other', icon: '💬', text: tr('Respondido no FX Intelligence'), detail: answerSummary(questions, answers), tool: 'PermissionRequest' };
     this.opts.office.addActivity(p.agentId, act, false);
     return 'ok';
   }
@@ -521,6 +608,13 @@ export class PermissionRegistry {
         // serverRequest/resolved por RESOLVED_KEEP_MS: o app-server já tem a resposta, o cartão fecha.
         if (!present(this.opts.office.get(p.agentId))) this.release(p, 'gone');
         else if (p.parallel.sentAt !== undefined && now - p.parallel.sentAt >= this.resolvedKeepMs) this.release(p, 'answered');
+        continue;
+      }
+      if (p.external) {
+        // Pedido externo (OpenCode): sem prazo nem órfão; fecha quando o provedor confirmar (resolveExternal) ou
+        // depois de RESOLVED_KEEP_MS sem a confirmação; agente que saiu leva o pedido junto.
+        if (!present(this.opts.office.get(p.agentId))) this.release(p, 'gone');
+        else if (p.external.sentAt !== undefined && now - p.external.sentAt >= this.resolvedKeepMs) this.release(p, 'answered');
         continue;
       }
       if (now >= p.info.expiresAt + EXPIRY_GRACE_MS) this.release(p, 'expired');
@@ -585,6 +679,55 @@ export class PermissionRegistry {
       });
   }
 
+  /**
+   * Decisão num pedido externo (OpenCode): 'terminal' só fecha o cartão (o pedido continua esperando no OpenCode);
+   * allow/deny vão ao provedor pelo sink, uma vez só. 'ok' = provedor aceitou a resposta (o cartão espera o
+   * resolveExternal ou RESOLVED_KEEP_MS).
+   */
+  private decideExternal(p: Pending, ext: ExternalState, d: PermissionDecision): DecideResult | Promise<DecideResult> {
+    if (d.behavior === 'terminal') {
+      this.release(p, 'terminal');
+      return 'ok';
+    }
+    if (d.behavior !== 'allow' && d.behavior !== 'deny') return 'unsupported';
+    if (ext.sent) return 'conflict';
+    ext.sent = true;
+    return Promise.resolve()
+      .then(() => ext.sink.decide(d))
+      .catch((err: unknown): 'unavailable' => {
+        log.warnOnce(`permissions-external:${errMsg(err)}`, tr('Pedidos de permissão: a fonte não aceitou a decisão ({0}).', [errMsg(err)]));
+        return 'unavailable';
+      })
+      .then((r): DecideResult => {
+        if (r === 'unavailable') {
+          delete ext.sent;
+          return 'unavailable';
+        }
+        if (r === 'gone') {
+          if (!p.outcome) this.release(p, 'answered');
+          return 'not-found';
+        }
+        const now = this.now();
+        ext.sentAt = now;
+        const ok = d.behavior === 'allow';
+        this.opts.office.addActivity(
+          p.agentId,
+          {
+            id: `${p.agentId}#perm-${ok ? 'ok' : 'no'}:${p.info.id}`,
+            at: now,
+            kind: ok ? 'other' : 'wait',
+            icon: ok ? '✅' : '❌',
+            text: ok ? tr('Aprovado no FX Intelligence') : tr('Recusado no FX Intelligence'),
+            detail: p.info.title,
+            tool: 'PermissionRequest',
+          },
+          false,
+        );
+        this.opts.office.markDirty();
+        return 'ok';
+      });
+  }
+
   private resolveAgent(sessionId: string, agentId?: string, agentType?: string): { id: string; subagent?: string } | undefined {
     const office = this.opts.office;
     if (agentId) {
@@ -599,7 +742,7 @@ export class PermissionRegistry {
 
   /**
    * Agente do Codex de um pedido: o do thread `agent_id ?? session_id` (o subagente tem thread próprio; o principal é o
-   * thread raiz). A conta só desempata (ids de thread são UUIDs). Subagente que o Habblaud não mostra: o pedido vai
+   * thread raiz). A conta só desempata (ids de thread são UUIDs). Subagente que o FX Intelligence não mostra: o pedido vai
    * para o principal, com o tipo dele.
    */
   private resolveCodexAgent(sessionId: string, agentId: string | undefined, agentType: string | undefined, account: string | undefined): { id: string; subagent?: string } | undefined {
@@ -630,7 +773,7 @@ export class PermissionRegistry {
   /** O tool_result da chamada apareceu no transcript (respondido no terminal)? Nunca lança. */
   private answeredInTerminal(p: Pending, now: number): boolean {
     p.lastScanAt = now;
-    // Subagente que o Habblaud não acompanha (pedido mostrado no principal): o transcript dele não é
+    // Subagente que o FX Intelligence não acompanha (pedido mostrado no principal): o transcript dele não é
     // conhecido e o do principal não tem a chamada; sobram a expiração e o órfão.
     if (p.hookAgentId && p.agentId !== `${p.sessionId}:${p.hookAgentId}`) return false;
     const path = this.opts.transcriptPathOf?.(p.agentId);
@@ -678,8 +821,9 @@ export class PermissionRegistry {
     for (const w of [...p.waiters]) this.dropWaiter(p, w, outcome);
     // Entregue a quem esperava: some já; senão fica guardado até o hook voltar (ou RESOLVED_KEEP_MS). Pedido
     // 'parallel': nenhum hook vem buscar, some já, e a key fica livre (o app-server reaproveita os requestId).
-    if (delivered || p.parallel) this.pending.delete(p.info.id);
+    if (delivered || p.parallel || p.external) this.pending.delete(p.info.id);
     if (p.parallel && this.byKey.get(p.parallel.key) === p.info.id) this.byKey.delete(p.parallel.key);
+    if (p.external && this.byKey.get(p.external.key) === p.info.id) this.byKey.delete(p.external.key);
     this.opts.office.markDirty();
   }
 

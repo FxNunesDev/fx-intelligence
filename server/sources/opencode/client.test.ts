@@ -45,6 +45,38 @@ describe('readSse', () => {
 });
 
 describe('OpenCodeClient', () => {
+  it('prompt(): envia {text} para o endpoint da sessão', async () => {
+    let body: unknown;
+    const fetch = async (_url: unknown, init?: RequestInit) => { body = JSON.parse(String(init?.body ?? '{}')); return new Response('{}', { status: 200 }); };
+    const client = new OpenCodeClient({ url: 'http://127.0.0.1:1', fetch: fetch as typeof globalThis.fetch });
+    await client.prompt('ses_1', 'oi');
+    expect(body).toEqual({ text: 'oi' });
+  });
+
+  it('providers(): devolve os ids dos provedores configurados no diretório', async () => {
+    const fetch = async () =>
+      new Response(JSON.stringify({ data: [{ id: 'openrouter' }, { id: 'google' }, { lixo: true }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const client = new OpenCodeClient({ url: 'http://127.0.0.1:1', fetch: fetch as typeof globalThis.fetch });
+    await expect(client.providers('/p')).resolves.toEqual(['openrouter', 'google']);
+  });
+
+  it('models(): lê o custo em lista (como o OpenCode devolve) e preserva zero', async () => {    const fetch = async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            { id: 'gratis', providerID: 'opencode', name: 'Grátis', cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] },
+            { id: 'pago', providerID: 'deepseek', name: 'Pago', cost: [{ input: 0.15, output: 0.6 }], variants: ['low', { id: 'high' }, 'max', 'none'] },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    const client = new OpenCodeClient({ url: 'http://127.0.0.1:1', fetch: fetch as typeof globalThis.fetch });
+    const models = await client.models('/p');
+    expect(models.find((model) => model.id === 'gratis')?.cost).toEqual({ input: 0, output: 0, cache: { read: 0, write: 0 } });
+    expect(models.find((model) => model.id === 'pago')?.cost).toEqual({ input: 0.15, output: 0.6 });
+    expect(models.find((model) => model.id === 'pago')?.variants).toEqual(['low', 'high', 'max']);
+  });
+
   it('manda basic auth (usuário opencode) quando há senha, e não manda sem ela', async () => {
     fake = new FakeOpenCode({ password: 'senha-de-teste' });
     await fake.start();

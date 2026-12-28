@@ -26,7 +26,7 @@ function isLoopbackAddress(addr: string | undefined): boolean {
 export function ptyRequestProblem(req: IncomingMessage): string | null {
   if (!isLoopbackAddress(req.socket.remoteAddress)) return tr('o terminal interativo só pode ser usado no próprio computador');
   const host = req.headers.host;
-  if (!isLoopbackHost(host)) return tr('abra o Habblaud por http://localhost para usar o terminal interativo');
+  if (!isLoopbackHost(host)) return tr('abra o FX Intelligence por http://localhost para usar o terminal interativo');
   const origin = req.headers.origin;
   if (typeof origin === 'string') {
     let same = false;
@@ -85,6 +85,7 @@ export function createPtyRoutes(ptys: PtyManager): (req: IncomingMessage, res: S
       if (method === 'GET') return sendJson(res, 200, { status: ptys.status(), ptys: ptys.list() });
       if (method !== 'POST') return notAllowed(res, 'GET, POST');
       const body = (await readJson(req)) as Record<string, unknown>;
+      if (body?.shell === true) return sendJson(res, 201, ptys.createShell({ cwd: body?.cwd, cols: body?.cols, rows: body?.rows }));
       return sendJson(res, 201, ptys.create({ cwd: body?.cwd, account: body?.account, cols: body?.cols, rows: body?.rows }));
     }
     const id = decode(rawId);

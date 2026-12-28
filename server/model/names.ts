@@ -142,6 +142,14 @@ export class NameStore {
     return s ? { name: s.name, look: s.look } : undefined;
   }
 
+  /** Todos os nomes humanos já reservados (sessões e personagens de sala), para evitar colisão com Workers. */
+  allNames(): string[] {
+    const out = new Set<string>();
+    for (const s of this.names.values()) out.add(s.name);
+    for (const c of this.rooms.values()) out.add(c.name);
+    return [...out];
+  }
+
   /** Aparência guardada da sessão `key` (undefined = nunca guardada: nomes de versões anteriores). */
   appearance(key: string): SessionLook | undefined {
     const s = this.names.get(key);

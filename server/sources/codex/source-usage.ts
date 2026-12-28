@@ -14,10 +14,11 @@ import type { CodexAccount, CodexSourceOptions, ThreadTracker } from './source-t
 /** Conta sem sessão aberta (ao subir e na releitura): quantos rollouts recentes tentar até achar um com o uso do plano. */
 const SEED_USAGE_FILES = 8;
 /**
- * Conta sem sessão aberta: o uso do plano é relido dos rollouts a cada tanto (uma sessão curta, como um `codex exec`,
- * pode ter rodado e sido arquivada entre dois ciclos sem nunca entrar no escritório).
+ * O uso do plano é relido dos rollouts recentes a cada tanto, mesmo quando há uma sessão aberta e ociosa:
+ * uma sessão curta (ex.: `codex exec` em outro processo/Worker) pode ter rodado e gravado números mais novos
+ * num arquivo separado. Vence sempre o `fetchedAt` mais recente (pushUsage).
  */
-export const USAGE_RESCAN_MS = 60_000;
+export const USAGE_RESCAN_MS = 10_000;
 
 /** O que o uso do plano lê e muda na fonte do Codex. */
 export interface UsageHost {
@@ -42,7 +43,9 @@ export class CodexUsage {
     for (const acc of this.src.accs()) {
       if (now - acc.usageScanAt < USAGE_RESCAN_MS) continue;
       acc.usageScanAt = now;
-      if (!this.hasOpenSession(acc)) this.seedUsage(acc);
+      // Sempre relê os rollouts recentes: uma sessão aberta pode estar parada enquanto outra
+      // sessão curta grava uso mais novo em outro arquivo.
+      this.seedUsage(acc);
     }
   }
 

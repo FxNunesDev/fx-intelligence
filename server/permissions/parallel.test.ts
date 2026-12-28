@@ -14,7 +14,7 @@ import { ORPHAN_MS, parseDecision, PermissionRegistry, RESOLVED_KEEP_MS, WAIT_MA
 setQuiet(true);
 
 /** decisionOutput do hook do Codex (o que ele imprime para uma resposta da espera; undefined = sai sem decidir). */
-const hook = (await import(pathToFileURL(resolve(__dirname, '../../mod/habblaud-codex/hook.mjs')).href)) as { decisionOutput(result: unknown): unknown };
+const hook = (await import(pathToFileURL(resolve(__dirname, '../../mod/fx-intelligence-codex/hook.mjs')).href)) as { decisionOutput(result: unknown): unknown };
 
 const THREAD = '0199b0c0-1234-7abc-8def-0123456789ab';
 const CHILD = '0199b0c0-5678-7abc-8def-0123456789ab';
@@ -78,7 +78,7 @@ function opened(r: ReturnType<PermissionRegistry['registerParallel']>): string {
   return r.id;
 }
 
-/** JSON do hook PermissionRequest do Codex (mod/habblaud-codex/hook.mjs). */
+/** JSON do hook PermissionRequest do Codex (mod/fx-intelligence-codex/hook.mjs). */
 function codexHook(over: Record<string, unknown> = {}) {
   return { provider: 'codex', account: '.codex', codexHome: '/u/.codex', session_id: THREAD, cwd: '/p/loja', tool_name: 'Bash', tool_input: { command: 'rm -rf build' }, timeout_ms: 25_000, ...over };
 }
@@ -198,9 +198,9 @@ describe('registerParallel: o pedido do canal do app-server', () => {
 describe('decisão do escritório num pedido parallel', () => {
   it('allow → accept, allow + forSession → acceptForSession, deny → decline; o cartão fica até o resolveParallel', async () => {
     const cases: Array<[Parameters<PermissionRegistry['decide']>[1], CodexDecision, string]> = [
-      [{ behavior: 'allow' }, 'accept', 'Aprovado no Habblaud'],
-      [{ behavior: 'allow', forSession: true }, 'acceptForSession', 'Aprovado no Habblaud (nesta sessão)'],
-      [{ behavior: 'deny', message: 'não' }, 'decline', 'Recusado no Habblaud'],
+      [{ behavior: 'allow' }, 'accept', 'Aprovado no FX Intelligence'],
+      [{ behavior: 'allow', forSession: true }, 'acceptForSession', 'Aprovado no FX Intelligence (nesta sessão)'],
+      [{ behavior: 'deny', message: 'não' }, 'decline', 'Recusado no FX Intelligence'],
     ];
     for (const [decision, expected, text] of cases) {
       // Arrange
@@ -275,7 +275,7 @@ describe('decisão do escritório num pedido parallel', () => {
     state.reply = 'gone';
     expect(await registry.decide(id, { behavior: 'allow' })).toBe('not-found');
     expect(snapAgent(office, MAIN)!.permission).toBeUndefined();
-    expect(office.detail(MAIN)!.history.map((h) => h.text)).not.toContain('Aprovado no Habblaud');
+    expect(office.detail(MAIN)!.history.map((h) => h.text)).not.toContain('Aprovado no FX Intelligence');
   });
 
   it('duas decisões ao mesmo tempo (duas abas): a segunda é conflict e só uma vai ao canal', async () => {
@@ -340,7 +340,7 @@ describe('hook do Codex × canal paralelo', () => {
     expect(registry.size).toBe(0);
   });
 
-  it('a conta conferida é a do Habblaud (codexAccount pela pasta CODEX_HOME)', () => {
+  it('a conta conferida é a do FX Intelligence (codexAccount pela pasta CODEX_HOME)', () => {
     const { office, owned, asked, sink } = setup();
     const registry = new PermissionRegistry({ office, viewers: () => 1, codexAccount: (_a, home) => (home === '/u/.codex-dois' ? '.codex~2' : undefined) });
     registry.setParallelSink(sink);

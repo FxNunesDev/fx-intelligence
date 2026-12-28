@@ -1,8 +1,10 @@
 // Registro das mensagens pelo escritório: presença das sessões (canMessage no snapshot), validação, limites, entrega
 // ao plugin, confirmação, prazos, agente que sai, limpeza das resolvidas e a entrega fictícia do demo.
 // Tudo com dados sintéticos e relógio injetado.
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AgentInfo } from '../../shared/types';
+import { tempDir } from '../test/fixtures';
 import { setQuiet } from '../log';
 import { NameStore } from '../model/names';
 import { Office } from '../model/office';
@@ -130,7 +132,7 @@ describe('MessageRegistry: mandar', () => {
   it('agente desconhecido (not-found), sem o plugin conectado ou que saiu (unavailable, com o motivo)', () => {
     const { office, registry } = setup();
     expect(registry.send({ agentId: 'nao-existe', text: 'oi' })).toEqual({ error: 'not-found' });
-    expect(registry.send({ agentId: MAIN, text: 'oi' })).toEqual({ error: 'unavailable', reason: expect.stringMatching(/habblaud-mensagens/) });
+    expect(registry.send({ agentId: MAIN, text: 'oi' })).toEqual({ error: 'unavailable', reason: expect.stringMatching(/fx-intelligence-mensagens/) });
     registry.inbox({ session: SESSION });
     office.closeMain(MAIN);
     expect(registry.send({ agentId: MAIN, text: 'oi' })).toEqual({ error: 'unavailable', reason: expect.stringMatching(/saiu/) });
@@ -213,7 +215,7 @@ describe('MessageRegistry: entrega pelo plugin', () => {
     const commit = office.commit();
     const feed = commit.feed.map((f) => f.activity);
     expect(feed).toHaveLength(1);
-    expect(feed[0]).toMatchObject({ kind: 'communicate', icon: '✉️', text: 'Mensagem pelo Habblaud', at: clock.now() });
+    expect(feed[0]).toMatchObject({ kind: 'communicate', icon: '✉️', text: 'Mensagem pelo FX Intelligence', at: clock.now() });
     expect(feed[0].detail).not.toContain(secret);
     expect(feed[0].detail!.length).toBeLessThanOrEqual(300);
     expect(feed[0].detail).toMatch(/^Use /);
@@ -425,9 +427,9 @@ describe('MessageRegistry: anexos', () => {
     // Gravando: continua na fila e a sessão ainda não a recebe.
     expect(t.registry.get(id)).toMatchObject({ status: 'queued' });
     expect(t.registry.inbox({ session: SESSION })).toEqual([]);
-    t.settle(['/home/u/.habblaud/attachments/20261013-120000-m-abc/tela.png']);
+    t.settle(['/home/u/.fx-intelligence/attachments/20261013-120000-m-abc/tela.png']);
     await flush();
-    expect(t.registry.inbox({ session: SESSION })).toEqual([{ id, text: 'olha esta tela\n\nAnexo enviado pelo Habblaud:\n- /home/u/.habblaud/attachments/20261013-120000-m-abc/tela.png' }]);
+    expect(t.registry.inbox({ session: SESSION })).toEqual([{ id, text: 'olha esta tela\n\nAnexo enviado pelo FX Intelligence:\n- /home/u/.fx-intelligence/attachments/20261013-120000-m-abc/tela.png' }]);
   });
 
   it('só anexos, sem texto: vale; sem anexos, o texto vazio continua recusado', async () => {
@@ -436,7 +438,7 @@ describe('MessageRegistry: anexos', () => {
     const id = sent(t.registry.send({ agentId: MAIN, text: '', attachments: [t.put(), t.put()] }));
     t.settle(['/a/tela.png', '/a/tela-2.png']);
     await flush();
-    expect(t.registry.inbox({ session: SESSION })).toEqual([{ id, text: 'Anexos enviados pelo Habblaud:\n- /a/tela.png\n- /a/tela-2.png' }]);
+    expect(t.registry.inbox({ session: SESSION })).toEqual([{ id, text: 'Anexos enviados pelo FX Intelligence:\n- /a/tela.png\n- /a/tela-2.png' }]);
     expect(() => t.registry.send({ agentId: MAIN, text: '' })).toThrow();
     expect(() => t.registry.send({ agentId: MAIN, text: 'x', attachments: 'a' })).toThrow();
     expect(() => t.registry.send({ agentId: MAIN, text: 'x', attachments: ['1', '2', '3', '4', '5', '6'] })).toThrow();
@@ -496,7 +498,7 @@ describe('MessageRegistry: demo', () => {
     registry.tick();
     expect(registry.get(id)?.status).toBe('delivered');
     const after = office.commit().snapshot.agents.find((a) => a.id === demo.id)!;
-    expect(after.recent.at(-1)).toMatchObject({ kind: 'communicate', text: 'Mensagem pelo Habblaud', detail: 'oi, demo' });
+    expect(after.recent.at(-1)).toMatchObject({ kind: 'communicate', text: 'Mensagem pelo FX Intelligence', detail: 'oi, demo' });
   });
 
   it('demo desligado no meio do caminho: a mensagem falha (o agente saiu)', () => {
@@ -507,5 +509,32 @@ describe('MessageRegistry: demo', () => {
     office.setDemo(false);
     registry.tick();
     expect(registry.get(id)).toMatchObject({ status: 'failed', error: ERR_GONE });
+  });
+});
+
+describe('MessageRegistry: persistência entre reinícios', () => {
+  it('mensagem aberta vira falha explícita persistida (não some com 404) e entrega confirmada sobrevive', () => {
+    const tmp = tempDir('fx-messages-');
+    try {
+      const file = join(tmp.dir, 'fx-messages.json');
+      let now = 1_000_000;
+      let registry: MessageRegistry | undefined;
+      const office = new Office({
+        names: new NameStore(null), version: 't', startedAt: 0, accounts: () => [], sources: () => [],
+        accountName: () => undefined, messages: () => registry?.reachable() ?? new Set(), now: () => now,
+      });
+      office.addMain({ id: MAIN, account: 'acc', sessionId: SESSION, cwd: '/p/loja', role: 'Agente principal', startedAt: 0, status: 'idle' });
+      registry = new MessageRegistry({ office, file, now: () => now });
+      registry.inbox({ session: SESSION, account: 'acc' });
+      const open = sent(registry.send({ agentId: MAIN, text: 'primeira' }));
+      const delivered = sent(registry.send({ agentId: MAIN, text: 'segunda' }));
+      const inbox = registry.inbox({ session: SESSION, account: 'acc' });
+      expect(inbox.map((item) => item.id)).toContain(delivered);
+      registry.ack({ session: SESSION, account: 'acc', results: [{ id: delivered, ok: true }] });
+      registry = new MessageRegistry({ office, file, now: () => now + 1_000 });
+      expect(registry.get(open)).toMatchObject({ status: 'failed' });
+      expect(registry.get(open)?.error).toMatch(/reiniciou/);
+      expect(registry.get(delivered)).toMatchObject({ status: 'delivered' });
+    } finally { tmp.cleanup(); }
   });
 });

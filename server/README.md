@@ -1,4 +1,4 @@
-# Servidor do Habblaud
+# Servidor do FX Intelligence
 
 Node puro (sem dependências de runtime). Observa as sessões **abertas** do Claude Code em todas as
 contas da máquina, mantém o modelo do escritório e transmite tudo via SSE.
@@ -16,7 +16,7 @@ npm run build && npm start   # produção: serve dist/client
 | Atividades, tarefas, título, números | `<config>/projects/<cwd>/<sessionId>.jsonl` (lê o último ~1 MB no boot; o começo em segundo plano) |
 | Subagentes (inclusive de workflows) | `<config>/projects/<cwd>/<sessionId>/subagents/**/agent-*.jsonl` + `.meta.json` |
 | Conta (e-mail, organização) e cache de uso | `~/.claude.json` (conta padrão) ou `<config>/.claude.json` — só esses campos |
-| Uso ao vivo (5h e semanal) | `~/.habblaud/usage/<conta>.json`, gravado pelo mod do Habblaud (`npm run mod:install`) ou pelo `scripts/statusline-tap.mjs` (`npm run usage:install`) |
+| Uso ao vivo (5h e semanal) | `~/.fx-intelligence/usage/<conta>.json`, gravado pelo mod do FX Intelligence (`npm run mod:install`) ou pelo `scripts/statusline-tap.mjs` (`npm run usage:install`) |
 | Atalho da conta (`c`, `d`...) | linhas `alias x='... claude ...'` de `~/.zshrc`, `~/.bashrc`, `~/.zprofile`, `~/.bash_profile` |
 
 **Forks** (subagentes que herdam o contexto do pai): o transcript começa com uma linha `fork-context-ref`, a
@@ -82,21 +82,21 @@ festa) ou 10 min. Push só avisa. O mesmo CI visto de novo em 2 min não repete 
 | `GET /api/mod/summary?account=&session=` | `ModSummary` para o mod do Claude Code: `{version, agents, working, waiting:[{id, name, room, account, waitingFor, since, answerable}]}`, sem o demo e sem a sessão de quem pergunta (ver abaixo) |
 | `GET /api/updates` | `{version, ...UpdateStatus}`: versão em uso e o resultado da verificação de versão nova (ver abaixo) |
 | `POST /api/updates/check` | "Verificar agora": consulta o GitHub (no máximo uma vez a cada 30 s) e devolve `{version, ...UpdateStatus}` |
-| `/api/world/*` | Habblaud World (conta, personagem e prédio; ligado por padrão, `HABBLAUD_WORLD=0` desliga): só pela porta local com `Host` local; ver abaixo |
+| `/api/world/*` | FX World (conta, personagem e prédio; ligado por padrão, `FX_WORLD=0` desliga): só pela porta local com `Host` local; ver abaixo |
 | `POST /api/permissions` | (hook) registra um pedido de permissão: `201 {id, expiresAt}` ou `200 {skip}`; só com bind local (ver abaixo) |
 | `GET /api/permissions/:id/wait` | (hook) long-poll de até 25 s (`?timeout=` em segundos): `{status: 'pending' \| 'decided' \| 'released', ...}` |
 | `GET /api/permissions/:id` | (página) detalhe do pedido com os argumentos (`PermissionRequestInfo` com `input`) |
 | `POST /api/permissions/:id/decision` | (página) `PermissionDecision`: `{behavior: 'allow' \| 'deny' \| 'terminal' \| 'answer', message?, interrupt?, suggestion?, answers?}` |
 | `POST /api/messages` | (página) `{agentId, text}`: manda uma mensagem a um agente principal; `201 OutboxMessage`; só com bind local (ver abaixo) |
 | `GET /api/messages/:id` | (página) situação da mensagem (`OutboxMessage`: `queued` \| `sent` \| `delivered` \| `failed`) |
-| `POST /api/mod/inbox` | (plugin `habblaud-mensagens`) `{session, account?}`: marca a presença da sessão e entrega `{messages: InboxMessage[]}` |
+| `POST /api/mod/inbox` | (plugin `fx-intelligence-mensagens`) `{session, account?}`: marca a presença da sessão e entrega `{messages: InboxMessage[]}` |
 | `POST /api/mod/inbox/ack` | (plugin) `{session, results: [{id, ok, error?}]}`: confirma cada mensagem entregue (ou a falha) |
 
 O snapshot (SSE e `GET /api/snapshot`) leva só as últimas 8 atividades de cada agente em `recent`; o histórico
 de até 200 (inclusive o começo de transcripts longos, lido em segundo plano) vem de `GET /api/agents/:id`.
 
 Borda (`http/guard.ts`, vale para API, estáticos e Vite): `Host` precisa ser `localhost`/`*.localhost`, um IP
-ou um nome de `HABBLAUD_ALLOWED_HOSTS` (contra DNS rebinding) → senão 403; `POST` em `/api/*` exige
+ou um nome de `FX_ALLOWED_HOSTS` (contra DNS rebinding) → senão 403; `POST` em `/api/*` exige
 `Content-Type: application/json` (415) e `Origin` da mesma origem ou local (403), contra CSRF. Respostas JSON
 saem com `nosniff` e `Cross-Origin-Resource-Policy: same-origin`, sem CORS.
 
@@ -111,7 +111,7 @@ seguir o semver (`v1.2.3` ou `1.2.3-beta.1`) e é comparada com a versão do `pa
 release (`ok` sem `latest`); 403/429 = limite do GitHub (`error`). Numa falha, a última release conhecida continua
 valendo. O status vai no snapshot em `meta.updates` (`UpdateStatus` em `shared/types.ts`) e, quando muda, o snapshot é
 republicado. O link da release só passa se for do próprio repositório no GitHub. Uma versão nova encontrada é
-avisada uma vez no log. `HABBLAUD_UPDATE_CHECK=0` desliga (`state: 'off'`, nenhuma consulta).
+avisada uma vez no log. `FX_UPDATE_CHECK=0` desliga (`state: 'off'`, nenhuma consulta).
 
 Cada versão tem a sua seção no `CHANGELOG.md`; um teste falha se a versão do `package.json` não tiver seção, e o
 `npm run release` (`scripts/release.ts`) cria a tag e a release com o texto dela como notas.
@@ -130,21 +130,21 @@ cliente com mais de 8 MB acumulados é desconectado. O que se digita no rodapé 
 
 O recurso só existe com **bind local** (`config.ts`, `terminalOffReason`), já que mostra a conversa inteira:
 
-- Node: `HABBLAUD_HOST` loopback (127.0.0.0/8, `::1`, `localhost`); `0.0.0.0`, `::` ou IP de rede desligam;
+- Node: `FX_HOST` loopback (127.0.0.0/8, `::1`, `localhost`); `0.0.0.0`, `::` ou IP de rede desligam;
 - Docker: o processo sempre escuta em `0.0.0.0` dentro do container, então vale a porta publicada no host,
-  `HABBLAUD_BIND` (o `docker-compose.yml` repassa o mesmo valor ao container): loopback liga; ausente, vazia ou
+  `FX_BIND` (o `docker-compose.yml` repassa o mesmo valor ao container): loopback liga; ausente, vazia ou
   qualquer outra desliga;
-- `HABBLAUD_TERMINAL=0` desliga sempre; nenhuma variável liga o terminal com a porta exposta.
+- `FX_TERMINAL=0` desliga sempre; nenhuma variável liga o terminal com a porta exposta.
 
 Além disso, cada requisição precisa de `Host` local (`localhost`, `*.localhost`, 127.x ou `[::1]`): IPs da rede e
-nomes de `HABBLAUD_ALLOWED_HOSTS` (proxies, túneis) recebem 403. O estado sai em `meta.terminal` do snapshot e em
+nomes de `FX_ALLOWED_HOSTS` (proxies, túneis) recebem 403. O estado sai em `meta.terminal` do snapshot e em
 `terminal` no `/api/health`. Erros antes do stream respondem JSON `{error}`: 403 (desligado ou acesso que não é
 local), 404 (agente ou transcript desconhecido), 405 (método que não é `GET`), 429 (terminais demais) e 500
 (transcript ilegível).
 
 ## Linha do tempo (timelapse)
 
-`history/timeline.ts` grava o escritório para o timelapse do cliente em `<HABBLAUD_DATA_DIR>/timeline/AAAA-MM-DD.jsonl`
+`history/timeline.ts` grava o escritório para o timelapse do cliente em `<FX_DATA_DIR>/timeline/AAAA-MM-DD.jsonl`
 (dia local do servidor; no Docker, `/data/timeline`). Formato e reconstrução em `shared/timeline.ts`; um registro por linha:
 
 - `{"t":"k", at, v, every, boot?, rooms, agents, accounts}`: **keyframe**, o estado completo. Abre cada arquivo, se
@@ -164,7 +164,7 @@ por isso as rotas valem com qualquer bind.
 - **Retenção:** os últimos 7 dias (contando hoje); só arquivos `AAAA-MM-DD.jsonl` são apagados.
 - **Falhas de disco:** nunca derrubam o servidor: um aviso no log, nova tentativa em 1 min, recomeçando com keyframe.
 - **Lacunas:** sem nenhum registro por mais de ~1,5× `every` (ou depois de um `end`), o player mostra "sem dados".
-- `HABBLAUD_TIMELINE=0` desliga a gravação (as rotas continuam servindo os dias gravados).
+- `FX_TIMELINE=0` desliga a gravação (as rotas continuam servindo os dias gravados).
 
 O dia na URL só é aceito como `AAAA-MM-DD` de uma data válida e o caminho do arquivo é montado só a partir dele
 (nada de `..`, barras codificadas ou bytes nulos). `scripts/demo-timeline.ts` (`npm run demo:timeline`) usa o mesmo
@@ -219,8 +219,8 @@ dentro da pasta `projects/` da conta (404); segmentos que não decodificam respo
 trava do terminal (recurso ligado e `Host` local, senão 403) e só aceitam `GET` (a lista, também `HEAD`; senão 405).
 ## Responder pelo escritório
 
-O hook `PermissionRequest` do Claude Code (`mod/habblaud-permissoes/hooks/permission-hook.mjs`, com `matcher: "*"`:
-pelo plugin `habblaud-permissoes` no Claude Code 2.1.287+ ou instalado em `<conta>/settings.json` por
+O hook `PermissionRequest` do Claude Code (`mod/fx-intelligence-permissoes/hooks/permission-hook.mjs`, com `matcher: "*"`:
+pelo plugin `fx-intelligence-permissoes` no Claude Code 2.1.287+ ou instalado em `<conta>/settings.json` por
 `npm run hooks:install`) roda **junto** com o diálogo de permissão do terminal: vale o que
 responder primeiro. Em subagentes em segundo plano o Claude Code roda o hook antes e só mostra o diálogo depois que
 ele sai. O hook manda o pedido (`session_id`, `agent_id`/`agent_type`, `cwd`, `tool_name`, `tool_input` com textos
@@ -261,7 +261,7 @@ ou resposta inválidos), 404 (pedido desconhecido, já entregue ou expirado), 40
 ## Mensagens pelo escritório
 
 A página manda texto a um agente principal (`POST /api/messages`, pela gaveta do agente ou pelo rodapé do terminal) e
-o plugin `habblaud-mensagens` da sessão o busca (`POST /api/mod/inbox`, a cada 2 s) e o entrega com
+o plugin `fx-intelligence-mensagens` da sessão o busca (`POST /api/mod/inbox`, a cada 2 s) e o entrega com
 `$.prompt.submit({ text, asUser: true })`: o modelo lê como se você tivesse digitado. Depois confirma
 (`POST /api/mod/inbox/ack`). Detalhes do plugin em [`mod/README.md`](../mod/README.md).
 
@@ -274,11 +274,11 @@ o plugin `habblaud-mensagens` da sessão o busca (`POST /api/mod/inbox`, a cada 
 - **estados:** `queued` → `sent` (o plugin buscou) → `delivered` ou `failed`. `queued` sem ser buscada em 60 s, `sent`
   sem confirmação em 30 s ou agente que saiu = `failed`, com o motivo. `delivered` = entrou na sessão ou na fila dela
   (com o agente ocupado, entra quando ele terminar o turno). Resolvidas ficam 10 min para o `GET`;
-- entregue: atividade ✉️ "Mensagem pelo Habblaud" no agente (o detalhe mascarado e cortado); agentes do demo recebem
+- entregue: atividade ✉️ "Mensagem pelo FX Intelligence" no agente (o detalhe mascarado e cortado); agentes do demo recebem
   mensagens fictícias, entregues em ~1 s, sem sessão real.
 
 As rotas (`messages/http.ts`) seguem a trava do terminal e mais uma chave: `ServerConfig.messages` = terminal ligado e
-`HABBLAUD_MENSAGENS` não desligado (`0`, `false`, `off`, `no`). Desligado ou `Host` que não é local → 403 em todas.
+`FX_MENSAGENS` não desligado (`0`, `false`, `off`, `no`). Desligado ou `Host` que não é local → 403 em todas.
 Erros de `POST /api/messages`: 400 (corpo inválido, texto vazio ou longo demais), 404 (agente desconhecido), 409 (o
 agente não recebe: subagente, saiu ou sessão sem o plugin conectado) e 429. O estado sai em `meta.messages` do
 snapshot e em `messages` no `/api/health`.
@@ -305,7 +305,7 @@ Regras:
   `parts` e `custom: true`. Quem está saindo não conta, porque costuma ser a mesma sessão reaberta. Se o nome não
   estiver livre, vale o sorteio de sempre.
 - O personagem tem dono (`owner`, o `sessionId` de quem o recebeu ou salvou por último; o `/clear` passa o dono para a
-  sessão nova): uma sessão que não é a dona e já tem nome guardado mantém o dela, para que um reinício do Habblaud
+  sessão nova): uma sessão que não é a dona e já tem nome guardado mantém o dela, para que um reinício do FX Intelligence
   não troque identidades nem mude o personagem de uma sessão no meio dela.
 - Os nomes escolhidos ficam reservados: o sorteio não os entrega, sem diferenciar maiúsculas. O `PUT` responde `409`
   para o nome de alguém presente (inclusive do demo) ou o de outra sala.
@@ -321,13 +321,13 @@ Fontes de agentes (`sources/source.ts`): `SourceSet` junta a do Claude Code (`Cl
 Codex, a do Codex (`sources/codex/`); o histórico idem (`HistorySet`). Agentes, contas, fontes e sessões do histórico
 do Codex levam `provider: 'codex'` (ausente = Claude Code). Ids: `<conta>:<threadId>`, `sessionId` = threadId.
 
-- **Contas** (`sources/codex/accounts.ts`): `HABBLAUD_CODEX_DIRS` (substitui) ou `CODEX_HOME` e `~/.codex*` com cara
+- **Contas** (`sources/codex/accounts.ts`): `FX_CODEX_DIRS` (substitui) ou `CODEX_HOME` e `~/.codex*` com cara
   de Codex (`isCodexHome`: `thread-writer-locks/`, `archived_sessions/`, `config.toml`, `auth.json` ou
   `sessions/AAAA/`, sem `projects/`, que só o Claude Code cria). Uma pasta do Codex nunca vira conta do Claude Code.
   `auth.json` e `config.toml` nunca são lidos; o plano vem de `rate_limits.plan_type`.
 - **Sessões abertas** (`sources/codex/files.ts`, `locks.ts`, `source-presence.ts`): `thread-writer-locks/<threadId>.lock`
   existindo há 3 s (os locks rápidos de manutenção ficam de fora). A trava é só **sondada**, nunca adquirida (se o
-  Habblaud a segurasse quando o Codex retoma a thread, o Codex falharia): no Windows, ler 1 byte dá `EBUSY` = segura;
+  FX Intelligence a segurasse quando o Codex retoma a thread, o Codex falharia): no Windows, ler 1 byte dá `EBUSY` = segura;
   no Linux, uma linha `FLOCK WRITE` do `/proc/locks` com o dispositivo:inode do arquivo (lido uma vez por ciclo); no
   macOS, no Docker, no Linux sem `/proc/locks` e numa pasta de travas noutro kernel ou na rede (9p do WSL2, NFS,
   CIFS/SMB, FUSE, virtiofs, vboxsf, pelo `statfs`), só a existência. Segura = aberta, sem prazo (um comando longo
@@ -387,33 +387,33 @@ do Codex levam `provider: 'codex'` (ausente = Claude Code). Ids: `<conta>:<threa
   ficam de fora) antes do corte em 150, que vale só para as principais; entra quem teve atividade nos últimos 7 dias,
   pelo `timestamp` das linhas do fim (cache pelo tamanho). Título: o nome da thread no `session_index.jsonl` (a última
   linha de cada id vence), senão a primeira instrução.
-- **Eventos dos hooks** (`POST /api/codex/events`, `codex/http.ts`; o hook é `mod/habblaud-codex/hook.mjs`): só com
+- **Eventos dos hooks** (`POST /api/codex/events`, `codex/http.ts`; o hook é `mod/fx-intelligence-codex/hook.mjs`): só com
   `Host` local e a guarda `verifyHookCall`: pelo loopback vale; no Docker, onde o hook chega pela porta publicada com
-  o endereço do gateway, só com o nonce (`x-habblaud-nonce`, até 60 s, uma vez só) e a prova HMAC da chave local do
-  hook (`x-habblaud-proof`); fora do Docker, conexão de fora do loopback = 403, com ou sem prova. Com uma prova válida,
+  o endereço do gateway, só com o nonce (`x-fx-intelligence-nonce`, até 60 s, uma vez só) e a prova HMAC da chave local do
+  hook (`x-fx-intelligence-proof`); fora do Docker, conexão de fora do loopback = 403, com ou sem prova. Com uma prova válida,
   a resposta leva a prova do servidor para o mesmo nonce. Vão para `CodexLive.applyHookEvent` da fonte: casam por
   conta (pela pasta `codexHome`) e `agent_id ?? session_id` (no Codex, `session_id` é o thread RAIZ). SessionStart faz
   o agente aparecer, UserPromptSubmit/PreToolUse = trabalhando (com a atividade de agora), PermissionRequest =
   esperando ("aprovar um comando"), Stop = ocioso, SessionEnd fecha.
-- **Chave do hook** (`codex/key.ts`): 32 bytes em `~/.habblaud/codex-hook.key`, fora do `CODEX_HOME`. Fora do Docker o
+- **Chave do hook** (`codex/key.ts`): 32 bytes em `~/.fx-intelligence/codex-hook.key`, fora do `CODEX_HOME`. Fora do Docker o
   servidor a cria se faltar (com o Codex no escritório); no Docker, o `docker:up` a cria no host e a monta somente
-  leitura em `/keys/codex-hook.key` (`HABBLAUD_CODEX_HOOK_KEY`). Um arquivo com outro tamanho nunca é sobrescrito.
+  leitura em `/keys/codex-hook.key` (`FX_CODEX_HOOK_KEY`). Um arquivo com outro tamanho nunca é sobrescrito.
   Modo 0600, aplicado também a uma chave que já existe (uma 0644 antiga é corrigida). No Docker Engine em Linux, com o
   uid do host diferente do `node` do container (1000), o `docker:up` a deixa em 0640 e põe o grupo dela no container
   (`group_add`): sem isso, o `node` não lê a chave e todo evento do hook leva 403. Só com um grupo privado (nenhum outro
   membro em `/etc/group` nem outro usuário com ele como primário em `/etc/passwd`); senão a chave fica 0600 e o
   `docker:up` avisa.
   Limite da prova do servidor: ela amarra só o nonce (não o status nem o corpo da resposta), então não protege contra
-  um impostor na porta que repasse a chamada do hook a uma segunda instância do Habblaud com a mesma chave (dev ou
+  um impostor na porta que repasse a chamada do hook a uma segunda instância do FX Intelligence com a mesma chave (dev ou
   teste com o mesmo `HOME`).
 - **Aprovar pelo hook** (`permissions/*`, `permissions/codex.ts`): o mesmo `POST /api/permissions` com
   `provider: 'codex'`, `account` e `codexHome`; sem sugestões, sem perguntas, sem a busca no transcript; `interrupt` ou
   `suggestion` num pedido do Codex = 400. O registro e a espera de um pedido do Codex passam pela mesma guarda
   `verifyHookCall` (as do hook do Claude nunca), e o hook só aceita uma decisão que venha com a prova do servidor. Ele
-  espera até `permissionTimeoutS` de `~/.habblaud/codex-hook.json` (padrão 25 s) e imprime só `allow` ou `deny`
+  espera até `permissionTimeoutS` de `~/.fx-intelligence/codex-hook.json` (padrão 25 s) e imprime só `allow` ou `deny`
   (+`message`). O Codex só mostra a aprovação no terminal depois que o hook termina. Passado o prazo do pedido
   (`expiresAt`), o cartão desliga os botões e uma decisão num pedido do Codex dá 404, sem gravar "Aprovado no
-  Habblaud".
+  FX Intelligence".
 - **Canal paralelo** (`sources/codex/appserver/`: `ws.ts`, `rpc.ts`, `client.ts`, `service.ts`): para o `codex` no
   terminal ligado ao daemon do app-server. Por conta, pré-filtro pela pasta `<CODEX_HOME>/app-server-control/` (o
   socket AF_UNIX não aparece para o Node no Windows; a pasta sim), confirmação por `codex app-server daemon version`
@@ -443,7 +443,7 @@ do Codex levam `provider: 'codex'` (ausente = Claude Code). Ids: `<conta>:<threa
   daemon não reassina a que já passou dos 60 s. O daemon só descarrega a thread depois de ela ficar ociosa e sem
   inscritos, num prazo do próprio Codex (`thread_unload_delay_secs`: cerca de 1 a 2 min no teste com o 0.160.1; o
   código do Codex prevê até 30 min), e é aí que a trava some e o TUI fechado sai do escritório: no pior caso, 60 s
-  mais o prazo do Codex, contados de novo a cada reinício do Habblaud ou nova carga da thread.
+  mais o prazo do Codex, contados de novo a cada reinício do FX Intelligence ou nova carga da thread.
   Sem daemon, confere de novo a cada 30 s; um `thread/loaded/list` que falha com a conexão de pé avisa uma vez e lista
   de novo em 30 s; um `thread/resume` com erro avisa uma vez por conta e thread e é tentado de novo a cada 30 s. A
   conexão que não fica pronta em 15 s (`HANDSHAKE_TIMEOUT_MS`) cai, e ela ou um handshake/`initialize` recusado deixa
@@ -451,19 +451,19 @@ do Codex levam `provider: 'codex'` (ausente = Claude Code). Ids: `<conta>:<threa
   (`HEARTBEAT_MS`) sem resposta em 10 s (`HEARTBEAT_TIMEOUT_MS`) derruba a conexão ("caiu (o daemon não responde)") e
   encerra o proxy filho: um daemon travado por mais que o prazo conta como morto. Na queda, os cartões daquela conexão
   fecham, a thread volta ao hook e a reconexão espera de 1 a 30 s. Liga só fora do Docker (o container não alcança o
-  socket do host), com a trava do terminal e o Codex ligado; `HABBLAUD_CODEX_APPSERVER` com valor falso desliga.
-  Binário: `HABBLAUD_CODEX_BIN` ou o `codex` do PATH, o mesmo das mensagens (no Windows, só um `codex.exe`: com o Codex
-  instalado só pelo npm, que põe no PATH só os atalhos `codex.cmd`/`codex.ps1`, aponte `HABBLAUD_CODEX_BIN` para o
+  socket do host), com a trava do terminal e o Codex ligado; `FX_CODEX_APPSERVER` com valor falso desliga.
+  Binário: `FX_CODEX_BIN` ou o `codex` do PATH, o mesmo das mensagens (no Windows, só um `codex.exe`: com o Codex
+  instalado só pelo npm, que põe no PATH só os atalhos `codex.cmd`/`codex.ps1`, aponte `FX_CODEX_BIN` para o
   executável nativo).
 - **Mensagens** (`messages/*`, `messages/codex.ts`): para agentes do Codex, `codex queue --thread=<id> --message=<texto>`
-  com `CODEX_HOME` = pasta da conta (no host). Fora do Docker o servidor roda o comando (`HABBLAUD_CODEX_BIN` ou `codex`
+  com `CODEX_HOME` = pasta da conta (no host). Fora do Docker o servidor roda o comando (`FX_CODEX_BIN` ou `codex`
   do PATH); no Docker, o auxiliar do host (`npm run codex:bridge`) busca em `POST /api/codex/bridge/poll` e confirma em
   `/ack` (mesma trava das mensagens). `canMessage` = há entregador (binário achado, ou auxiliar visto há até 10 s).
   Retorno 0 = entrou na fila da sessão (`delivered`); o Codex consome a fila a cada ~10 s, quando a sessão fica ociosa.
 
 ## OpenCode
 
-Ligado só com `HABBLAUD_OPENCODE_URL`. A fonte (`sources/opencode/`, `provider: 'opencode'`) é só leitura: `GET /api/info`, `/api/session`, `/api/session/active`, `/api/session/:id` e o SSE `GET /api/event`, com basic auth `opencode:<senha>` quando há senha (`HABBLAUD_OPENCODE_PASSWORD_FILE` vence `HABBLAUD_OPENCODE_PASSWORD`). Nada é escrito no servidor.
+Ligado só com `FX_OPENCODE_URL`. A fonte (`sources/opencode/`, `provider: 'opencode'`) é só leitura: `GET /api/info`, `/api/session`, `/api/session/active`, `/api/session/:id` e o SSE `GET /api/event`, com basic auth `opencode:<senha>` quando há senha (`FX_OPENCODE_PASSWORD_FILE` vence `FX_OPENCODE_PASSWORD`). Nada é escrito no servidor.
 
 - **Boot**: `beginBoot`/`endBoot` em volta de `/api/session/active` e das sessões recentes (as mais novas primeiro; paradas há mais de 30 min ficam de fora). Sessão rodando que não veio na lista é buscada pelo id.
 - **Ao vivo**: o SSE alimenta `session.created`/`deleted`/`renamed`, `session.execution.*`, `session.step.*` (tokens), `session.tool.*` e `session.text.ended`. Evento de sessão desconhecida dispara `GET /api/session/:id`.
@@ -471,10 +471,10 @@ Ligado só com `HABBLAUD_OPENCODE_URL`. A fonte (`sources/opencode/`, `provider:
 - **Queda**: a primeira falha avisa uma vez; os agentes saem depois de 15 s sem servidor e voltam com ele. A espera de reconexão cresce de 1 s a 30 s; stream mudo por 120 s conta como queda.
 - `transcriptPathOf` é `undefined` (não há transcrição no disco). O terminal fica para a próxima etapa.
 
-## Habblaud World
+## FX World
 
 Ligado por padrão, apontando para `server.habblaud.com` (`DEFAULT_WORLD_URL` em `config.ts`); nada sai do computador
-antes de a pessoa criar a conta e entrar, e `HABBLAUD_WORLD=0` desliga tudo (o que sai do computador:
+antes de a pessoa criar a conta e entrar, e `FX_WORLD=0` desliga tudo (o que sai do computador:
 `docs/world/privacidade.md`; como mexer: `shared/world/README.md`). O protocolo com o servidor do mundo é `shared/world/protocol.ts` (fonte da verdade, com
 `schema.json`). Do lado daqui, `world/`:
 
@@ -500,7 +500,7 @@ antes de a pessoa criar a conta e entrar, e `HABBLAUD_WORLD=0` desliga tudo (o q
   vem de `POST /v1/me/delete`; com `POST /v1/me/delete/confirm` aceito (ou um `goodbye: deleted`), fecha o uplink e
   espera, apaga o `world.json` inteiro (tema junto, `store.erase`) e a última remessa, e o status fica sem conta com
   `lastError: account_deleted`. Exportar os dados (`GET /v1/me/export`) só repassa o JSON.
-- `uplink.ts`: o prédio no mundo, por WebSocket (o `WebSocket` global do Node) em `<HABBLAUD_WORLD_URL>/v1/socket`
+- `uplink.ts`: o prédio no mundo, por WebSocket (o `WebSocket` global do Node) em `<FX_WORLD_URL>/v1/socket`
   (`wss://`; `ws://127.0.0.1` e `ws://host.docker.internal` só no modo dev). Conecta só com a conta aprovada, o personagem criado e a trava do
   terminal; pausado ou fora do mundo, só enquanto a cena Mundo está aberta (o viewer avisa por `cityChanged`) e sem
   nenhum `uplink` (nem o do `welcome`): só `hello`, `ping`/`pong` e os comandos da cena. Manda o `hello` (`{v, version, build: {commit, dirty}, locale, token}`) e, a cada `welcome`, o
@@ -520,7 +520,7 @@ antes de a pessoa criar a conta e entrar, e `HABBLAUD_WORLD=0` desliga tudo (o q
   compactações (`signals.ts`) são observadas pelo mesmo `Office.onChange`, no máximo uma vez por segundo, com ou sem
   conexão; durante o boot do escritório (`Office.isBooting`) nada é observado nem enviado.
 - `ids.ts`: os ids do mundo, só em memória (`f_` + 10 hex por sala, `a_` + 8 hex por agente, `crypto.randomBytes`),
-  cada um com vida de 24 h ± 6 h sorteada por id; quem some e volta (ou o Habblaud reiniciado) ganha id novo.
+  cada um com vida de 24 h ± 6 h sorteada por id; quem some e volta (ou o FX Intelligence reiniciado) ganha id novo.
 - `tokens.ts`: tokens do prédio (entrada + saída) de hoje e dos 7 dias corridos, do "Meu dia" com a fonte `real` (o
   demo nunca entra), arredondados a 2 algarismos; os dias passados ficam guardados, o de hoje é relido a cada 15 s.
 - `theme.ts`: o tema escolhido resolvido para o pacote (o automático segue o calendário do escritório, pela data local
@@ -528,7 +528,7 @@ antes de a pessoa criar a conta e entrar, e `HABBLAUD_WORLD=0` desliga tudo (o q
   não conta).
 - `http.ts`: as rotas `/api/world/*` (lista e formatos em `shared/world/api.ts`). `http/app.ts` só as entrega pela
   porta local com `Host` local (a porta do celular recebe 403 `local_only`, nem com login); tudo, menos o `status`, exige
-  a trava do terminal (403 `terminal_off`); com `HABBLAUD_WORLD_URL` recusada, 409 `not_configured`; `HABBLAUD_WORLD=0`, 404.
+  a trava do terminal (403 `terminal_off`); com `FX_WORLD_URL` recusada, 409 `not_configured`; `FX_WORLD=0`, 404.
   Erros: `{error: {code, message?, retryAfter?}}`, com o status e o código do servidor do mundo quando vêm de lá.
   Do prédio: `PUT /api/world/theme` `{theme}` (com ou sem conta), `POST /api/world/pause` (para o envio antes de
   responder, fechando o uplink se a cena Mundo não está aberta, e avisa `POST /v1/me/building/pause`),
@@ -541,7 +541,7 @@ antes de a pessoa criar a conta e entrar, e `HABBLAUD_WORLD=0` desliga tudo (o q
   `GET /api/world/status` ganha `building` (conta aprovada com personagem) e `theme`; sem `?refresh=1` responde da
   memória e relê `/v1/me` em segundo plano quando venceu. Da conta (Fase 6): `POST /api/world/delete-account` (`202
   {}`: o código vai ao e-mail), `POST /api/world/delete-account/confirm` `{code}` (responde o status sem conta depois de
-  fechar o prédio e apagar o `world.json`), `GET /api/world/export` (o JSON como anexo `habblaud-world-dados.json`;
+  fechar o prédio e apagar o `world.json`), `GET /api/world/export` (o JSON como anexo `fx-world-dados.json`;
   como o stream, só pela própria página, porque gasta a cota do dia; `HEAD` não chama o servidor do mundo) e o
   `notifyInactivity` opcional no `PUT /api/world/visibility`.
 
@@ -551,7 +551,7 @@ só da cena, pausado, não conta) e `stopped: true` sem o motivo, que só vai no
 conta aprovada e o personagem, `available` com a trava do terminal e sem parada de `banned`, `suspended`, `update`,
 `other-device` ou `deleted`: o botão Mundo da barra) e em `GET /api/access` (`world`). O build grava
 `dist/build.json` (`{commit, dirty, builtAt}`, `scripts/build-info.mjs`; sem git, `unknown`;
-`HABBLAUD_BUILD_COMMIT`/`HABBLAUD_BUILD_DIRTY` substituem o git), lido por `readBuildInfo()` (`build.ts`) a cada conexão
+`FX_BUILD_COMMIT`/`FX_BUILD_DIRTY` substituem o git), lido por `readBuildInfo()` (`build.ts`) a cada conexão
 do uplink: o `hello` leva só `{commit, dirty}`.
 
 ### Cena do mundo: stream e comandos
@@ -593,37 +593,42 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
 
 | Variável | Padrão | Uso |
 | --- | --- | --- |
-| `HABBLAUD_PORT` | `4747` | porta HTTP |
-| `HABBLAUD_HOST` | `127.0.0.1` | interface (o Docker usa `0.0.0.0`); fora do loopback, o terminal (e as permissões e mensagens) fica desligado |
-| `HABBLAUD_BIND` | — (Compose: `127.0.0.1`) | só Docker: interface do host onde a porta é publicada, repassada ao container; só loopback liga o terminal |
-| `HABBLAUD_TERMINAL` | — | `0` desliga o terminal, as permissões e as mensagens pelo escritório (não liga com a porta exposta) |
-| `HABBLAUD_CODEX` | ligado | `0` desliga a fonte do Codex |
-| `HABBLAUD_CODEX_DIRS` | — | pastas do Codex separadas por vírgula; substitui a detecção (`CODEX_HOME` e `~/.codex*`) |
-| `HABBLAUD_CODEX_BIN` | `codex` do PATH | binário do Codex para o `codex queue` (modo Node e `npm run codex:bridge`) |
-| `HABBLAUD_OPENCODE_URL` | — | origem do `opencode serve` (por exemplo `http://127.0.0.1:4096`); sem ela o OpenCode fica desligado. Só a origem: sem usuário, caminho nem parâmetros |
-| `HABBLAUD_OPENCODE_PASSWORD_FILE` | — | arquivo com a senha do servidor (basic auth, usuário `opencode`); vence `HABBLAUD_OPENCODE_PASSWORD` |
-| `HABBLAUD_OPENCODE_PASSWORD` | — | senha do servidor, quando não há arquivo |
-| `HABBLAUD_CODEX_BIN` | `codex` do PATH (no Windows, `codex.exe`) | binário do Codex para o `codex queue` (modo Node e `npm run codex:bridge`) e para o canal paralelo (`codex app-server daemon version` e `proxy`) |
-| `HABBLAUD_CODEX_APPSERVER` | ligado | canal paralelo de aprovação do Codex; qualquer valor não vazio que não seja `1`, `true`, `yes`, `sim` ou `on` desliga (vazio vale como ausente). Desligado também no Docker, sem a trava do terminal ou com `HABBLAUD_CODEX=0` |
-| `HABBLAUD_CODEX_HOOK_KEY` | — (Docker: `/keys/codex-hook.key`) | só Docker: caminho da chave do hook do Codex montada pelo `docker:up` (precisa terminar em `codex-hook.key`); fora do Docker vale `~/.habblaud/codex-hook.key`, criada se faltar |
-| `HABBLAUD_MENSAGENS` | ligado (com o terminal) | `0`, `false`, `off` ou `no` desligam só as mensagens pelo escritório |
-| `HABBLAUD_CLAUDE_DIRS` | — | config dirs separados por vírgula; substitui a detecção (`~/.claude*` com `projects/` ou `sessions/` + `CLAUDE_CONFIG_DIR`) |
-| `HABBLAUD_DATA_DIR` | `~/.habblaud` (Docker: `/data`) | estado do Habblaud (nomes e personagens dos projetos persistidos em `names.json`, linha do tempo em `timeline/`, estatísticas do Meu dia em `stats/`, última verificação de versão em `updates.json`) |
-| `HABBLAUD_TIMELINE` | ligado | `0` desliga a gravação da linha do tempo do timelapse |
-| `HABBLAUD_UPDATE_CHECK` | ligado | `0` desliga a verificação de versão nova (releases do repositório do `package.json` no GitHub, a cada 6 h) |
-| `HABBLAUD_LANG` | idioma do sistema (`LC_ALL`/`LANG`/Intl) | idioma dos textos montados pelo servidor: `pt-BR` ou `fr` (shared/i18n.ts) |
-| `HABBLAUD_DEMO` | desligado | `1` liga o modo demonstração ao iniciar |
-| `HABBLAUD_IN_DOCKER` | auto (`/.dockerenv`) | `1` = não confere PIDs (são do host) |
-| `HABBLAUD_ACCOUNTS` | — | JSON com metadados das contas vindos do host (Docker): `[{id, configDir, mountDir, short, name, email, organization, plan, color, cachedUsage}]`, casados por `id`, `mountDir` ou `configDir` |
-| `HABBLAUD_USAGE_DIR` | `~/.habblaud/usage` (Docker: `/usage`) | pasta do uso capturado pelo tap de statusline ou pelo mod do Claude Code, relida a cada 5 s |
-| `HABBLAUD_ALLOWED_HOSTS` | — | nomes extras aceitos no `Host`/`Origin` (vírgula); `localhost`, `*.localhost` e IPs sempre valem |
-| `HABBLAUD_WORLD_URL` | `https://server.habblaud.com` | servidor do Habblaud World: só `https://` ou `wss://`, sem caminho; `http://127.0.0.1:*` só no modo dev (recusada, o World fica desligado). O prédio sobe pelo WebSocket na mesma origem (`/v1/socket`) |
-| `HABBLAUD_WORLD` | ligado | `0` (`false`, `off`, `no`) desliga o Habblaud World: rotas 404, nada na interface e nada sai |
-| `HABBLAUD_WORLD_DEV` | desligado (`--dev` liga) | `1` aceita o servidor do mundo em `http://127.0.0.1` ou `ws://127.0.0.1` |
+| `FX_PORT` | `4747` | porta HTTP |
+| `FX_HOST` | `127.0.0.1` | interface (o Docker usa `0.0.0.0`); fora do loopback, o terminal (e as permissões e mensagens) fica desligado |
+| `FX_BIND` | — (Compose: `127.0.0.1`) | só Docker: interface do host onde a porta é publicada, repassada ao container; só loopback liga o terminal |
+| `FX_TERMINAL` | — | `0` desliga o terminal, as permissões e as mensagens pelo escritório (não liga com a porta exposta) |
+| `FX_CLAUDE` | ligado | `0` desliga o Claude Code: sem fonte, contas, filtro na lista e "Novo agente"; o Codex, o OpenCode e o terminal shell continuam |
+| `FX_CODEX` | ligado | `0` desliga a fonte do Codex |
+| `FX_CODEX_DIRS` | — | pastas do Codex separadas por vírgula; substitui a detecção (`CODEX_HOME` e `~/.codex*`) |
+| `FX_CODEX_BIN` | `codex` do PATH | binário do Codex para o `codex queue` (modo Node e `npm run codex:bridge`) |
+| `FX_OPENCODE_URL` | — | origem do `opencode serve` (por exemplo `http://127.0.0.1:4096`); sem ela o OpenCode fica desligado. Só a origem: sem usuário, caminho nem parâmetros |
+| `FX_OPENCODE_PASSWORD_FILE` | — | arquivo com a senha do servidor (basic auth, usuário `opencode`); vence `FX_OPENCODE_PASSWORD` |
+| `FX_OPENCODE_PASSWORD` | — | senha do servidor, quando não há arquivo |
+| `FX_CODEX_BIN` | `codex` do PATH (no Windows, `codex.exe`) | binário do Codex para o `codex queue` (modo Node e `npm run codex:bridge`) e para o canal paralelo (`codex app-server daemon version` e `proxy`) |
+| `FX_CODEX_APPSERVER` | ligado | canal paralelo de aprovação do Codex; qualquer valor não vazio que não seja `1`, `true`, `yes`, `sim` ou `on` desliga (vazio vale como ausente). Desligado também no Docker, sem a trava do terminal ou com `FX_CODEX=0` |
+| `FX_CODEX_HOOK_KEY` | — (Docker: `/keys/codex-hook.key`) | só Docker: caminho da chave do hook do Codex montada pelo `docker:up` (precisa terminar em `codex-hook.key`); fora do Docker vale `~/.fx-intelligence/codex-hook.key`, criada se faltar |
+| `FX_MENSAGENS` | ligado (com o terminal) | `0`, `false`, `off` ou `no` desligam só as mensagens pelo escritório |
+| `FX_CLAUDE_DIRS` | — | config dirs separados por vírgula; substitui a detecção (`~/.claude*` com `projects/` ou `sessions/` + `CLAUDE_CONFIG_DIR`) |
+| `FX_DATA_DIR` | `~/.fx-intelligence` (Docker: `/data`) | estado do FX Intelligence (nomes e personagens dos projetos persistidos em `names.json`, linha do tempo em `timeline/`, estatísticas do Meu dia em `stats/`, última verificação de versão em `updates.json`) |
+| `FX_KNOWLEDGE_ENABLED` | desligado | `1` liga a base local de conhecimento Obsidian (`server/knowledge/`, somente leitura, somente local); sem raiz/escopo válidos fica indisponível |
+| `FX_KNOWLEDGE_ROOT` | — | raiz do cofre Obsidian no Notebook (lida somente com `FX_KNOWLEDGE_ENABLED=1` e escopo aprovado) |
+| `FX_KNOWLEDGE_SCOPES_FILE` | — | arquivo JSON com allowlist de pastas/aliases de projeto/PC e negações (ver `docs/FX-KNOWLEDGE.md`) |
+| `FX_SPECIALISTS_ENABLED` | desligado | `1` liga o catálogo/invocações de especialistas sob demanda (`server/specialists/`); rotas somente locais, perfis desabilitados por padrão (ver `docs/FX-SPECIALISTS.md`) |
+| `FX_TIMELINE` | ligado | `0` desliga a gravação da linha do tempo do timelapse |
+| `FX_UPDATE_CHECK` | ligado | `0` desliga a verificação de versão nova (releases do repositório do `package.json` no GitHub, a cada 6 h) |
+| `FX_LANG` | idioma do sistema (`LC_ALL`/`LANG`/Intl) | idioma dos textos montados pelo servidor: `pt-BR` ou `fr` (shared/i18n.ts) |
+| `FX_DEMO` | desligado | `1` liga o modo demonstração ao iniciar |
+| `FX_IN_DOCKER` | auto (`/.dockerenv`) | `1` = não confere PIDs (são do host) |
+| `FX_ACCOUNTS` | — | JSON com metadados das contas vindos do host (Docker): `[{id, configDir, mountDir, short, name, email, organization, plan, color, cachedUsage}]`, casados por `id`, `mountDir` ou `configDir` |
+| `FX_USAGE_DIR` | `~/.fx-intelligence/usage` (Docker: `/usage`) | pasta do uso capturado pelo tap de statusline ou pelo mod do Claude Code, relida a cada 5 s |
+| `FX_ALLOWED_HOSTS` | — | nomes extras aceitos no `Host`/`Origin` (vírgula); `localhost`, `*.localhost` e IPs sempre valem |
+| `FX_WORLD_URL` | `https://server.habblaud.com` | servidor do FX World: só `https://` ou `wss://`, sem caminho; `http://127.0.0.1:*` só no modo dev (recusada, o World fica desligado). O prédio sobe pelo WebSocket na mesma origem (`/v1/socket`) |
+| `FX_WORLD` | ligado | `0` (`false`, `off`, `no`) desliga o FX World: rotas 404, nada na interface e nada sai |
+| `FX_WORLD_DEV` | desligado (`--dev` liga) | `1` aceita o servidor do mundo em `http://127.0.0.1` ou `ws://127.0.0.1` |
 
 No hook de permissão (ambiente do Claude Code; os argumentos `--port`/`--timeout` gravados pelo instalador têm
-preferência): `HABBLAUD_PORT` (porta do Habblaud, padrão `4747`), `HABBLAUD_PERMISSION_TIMEOUT` (segundos de espera
-pela resposta no Habblaud, padrão `300`, entre 5 e 1800) e `HABBLAUD_HOOK_DEBUG=1` (conta no stderr o que fez).
+preferência): `FX_PORT` (porta do FX Intelligence, padrão `4747`), `FX_PERMISSION_TIMEOUT` (segundos de espera
+pela resposta no FX Intelligence, padrão `300`, entre 5 e 1800) e `FX_HOOK_DEBUG=1` (conta no stderr o que fez).
 
 ## Uso do plano (5h e semanal)
 
@@ -633,8 +638,8 @@ Duas fontes, ambas arquivos locais (nada de credenciais nem chamadas de rede); v
 - `statusline` (**recomendada**, `accounts/statusline.ts`): o Claude Code envia ao comando de statusline um JSON
   com `rate_limits` (`five_hour`/`seven_day`: `used_percentage` e `resets_at` em segundos). O
   `scripts/statusline-tap.mjs`, instalado na frente do statusline de cada conta por `npm run usage:install`,
-  grava só esses números em `~/.habblaud/usage/<conta>.json` (casado com a conta pelo `configDir`; senão pelo
-  `accountId`). No Claude Code 2.1.287+ o mod do Habblaud grava o mesmo arquivo (ver abaixo);
+  grava só esses números em `~/.fx-intelligence/usage/<conta>.json` (casado com a conta pelo `configDir`; senão pelo
+  `accountId`). No Claude Code 2.1.287+ o mod do FX Intelligence grava o mesmo arquivo (ver abaixo);
 - `cache`: o `cachedUsageUtilization` que o próprio Claude Code grava ao rodar `/usage`, relido a cada 60 s.
 
 Sem nenhuma das duas, a conta fica `disabled` ("sem dados de uso"). Números com mais de 30 min aparecem como
@@ -644,20 +649,20 @@ números novos — nunca um 0% inventado.
 ## Mod do Claude Code
 
 O repositório é também um marketplace de plugins do Claude Code (`.claude-plugin/marketplace.json`, detalhes em
-[`mod/README.md`](../mod/README.md)). Do lado do servidor, o mod `habblaud` usa duas coisas:
+[`mod/README.md`](../mod/README.md)). Do lado do servidor, o mod `fx-intelligence` usa duas coisas:
 
-- **o arquivo de uso:** em cada `session.start` e `session.measure` ele grava `<HABBLAUD_USAGE_DIR>/<conta>.json`
+- **o arquivo de uso:** em cada `session.start` e `session.measure` ele grava `<FX_USAGE_DIR>/<conta>.json`
   no formato do tap (`{accountId, configDir, fetchedAt, five_hour, seven_day}`, `resets_at` em segundos, a partir de
   `$.session.usage().rateLimits`) mais `source: "mod"`, que o leitor ignora: para o servidor continua sendo a fonte
   `statusline`. O mod escreve com `$.fs.write`, que não é atômico; por isso `StatuslineUsageReader` ignora uma
   leitura vazia ou pela metade, fica com o último registro bom daquele arquivo e o relê no ciclo seguinte;
 - **`GET /api/mod/summary`** (`modSummary` em `http/app.ts`), perguntado a cada 5 s por sessão que desenha (30 s com
-  o Habblaud fora do ar) e pelo comando `/habblaud`: só contagens e quem espera, montado do snapshot atual. Ficam de
+  o FX Intelligence fora do ar) e pelo comando `/fx-intelligence`: só contagens e quem espera, montado do snapshot atual. Ficam de
   fora os agentes do demo (que vivem só no snapshot, não no `Office`), quem já encerrou ou entregou e, com
   `?session=` (e `?account=`, se vier), a sessão de quem pergunta: o principal com esse `sessionId` e os subagentes
   dela (o `sessionId` deles é o da sessão que os disparou; por garantia, também quem tem um ancestral dela).
   `answerable` = há pedido de permissão para responder pelo escritório (`AgentInfo.permission`). Sem parâmetros,
-  nada é excluído (é o que o `/habblaud` usa, para os números baterem com a tela). Só `GET`/`HEAD` (senão 405).
+  nada é excluído (é o que o `/fx-intelligence` usa, para os números baterem com a tela). Só `GET`/`HEAD` (senão 405).
 
 ## Estrutura
 
@@ -672,7 +677,7 @@ O repositório é também um marketplace de plugins do Claude Code (`.claude-plu
 - `permissions/` — responder pelo escritório (permissões e perguntas): registro dos pedidos (`registry.ts`, com a validação e as regras de decisão em `registry-parse.ts`), rotas (`http.ts`) e a busca da chamada no transcript (`transcript.ts`).
 - `messages/` — mensagens pelo escritório: fila, presença das sessões e prazos (`registry.ts`) e rotas (`http.ts`).
 - `updates/` — verificação de versão nova nas releases do GitHub (`checker.ts`).
-- `world/` — Habblaud World: sessão em `world.json` (`settings.ts`), cliente do servidor do mundo (`client.ts`), ALTCHA (`altcha.ts`), a conta (`service.ts`), as rotas `/api/world/*` (`http.ts`) e o prédio no mundo (`uplink.ts`, com `ids.ts`, `tokens.ts`, `theme.ts` e `signals.ts`).
+- `world/` — FX World: sessão em `world.json` (`settings.ts`), cliente do servidor do mundo (`client.ts`), ALTCHA (`altcha.ts`), a conta (`service.ts`), as rotas `/api/world/*` (`http.ts`) e o prédio no mundo (`uplink.ts`, com `ids.ts`, `tokens.ts`, `theme.ts` e `signals.ts`).
 
 Testes: `npx vitest run server shared` (fixtures sintéticas em `server/test/fixtures.ts`; os scripts do host —
 tap de statusline, hook de permissão (rodado como processo contra um servidor de teste), instaladores e

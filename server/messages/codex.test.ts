@@ -1,5 +1,5 @@
 // Mensagens ao Codex: o `codex queue` (binário falso que imita as saídas reais; nunca o Codex de verdade), o binário
-// pelo HABBLAUD_CODEX_BIN ou PATH, e o registro com o entregador do Codex — modo Node (o servidor roda o comando, uma
+// pelo FX_CODEX_BIN ou PATH, e o registro com o entregador do Codex — modo Node (o servidor roda o comando, uma
 // mensagem por vez por agente) e o auxiliar do host (rodada/confirmação), canMessage, prazos e a separação da caixa de
 // entrada do plugin do Claude Code. Relógio injetado; dados sintéticos.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -76,11 +76,21 @@ describe('codex queue (binário falso)', () => {
     expect(firstLine('')).toBeUndefined();
   });
 
-  it('findCodexBin: HABBLAUD_CODEX_BIN (se for executável) ou codex no PATH', () => {
-    expect(findCodexBin({ HABBLAUD_CODEX_BIN: bin, PATH: '' })).toBe(bin);
-    expect(findCodexBin({ HABBLAUD_CODEX_BIN: join(tmp.dir, 'nada'), PATH: tmp.dir })).toBeUndefined();
+  it('findCodexBin: FX_CODEX_BIN (se for executável) ou codex no PATH', () => {
+    expect(findCodexBin({ FX_CODEX_BIN: bin, PATH: '' })).toBe(bin);
+    expect(findCodexBin({ FX_CODEX_BIN: join(tmp.dir, 'nada'), PATH: tmp.dir })).toBeUndefined();
     expect(findCodexBin({ PATH: ['/nao/existe', 'relativo', tmp.dir].join(delimiter) })).toBe(bin);
     expect(findCodexBin({ PATH: '/nao/existe' })).toBeUndefined();
+  });
+
+  it('findCodexBin: acha o CLI guardado em ~/.codex/.sandbox-bin quando tem o host do Code Mode', () => {
+    const home = join(tmp.dir, 'home');
+    const cachedDir = join(home, '.codex', '.sandbox-bin');
+    const cached = join(cachedDir, 'codex.exe');
+    mkdirSync(cachedDir, { recursive: true });
+    writeFileSync(cached, '');
+    if (process.platform === 'win32') writeFileSync(join(cachedDir, 'codex-code-mode-host.exe'), '');
+    expect(findCodexBin({ USERPROFILE: home }, (p) => p === cached)).toBe(cached);
   });
 
   it.runIf(process.platform === 'win32')('findCodexBin no Windows: só o codex.exe; os scripts que o npm põe no PATH não rodam sem shell', () => {
@@ -159,7 +169,7 @@ describe('MessageRegistry: Codex no modo Node (o servidor roda o codex queue)', 
     expect(registry.get(id)!.status).toBe('sent');
     expect(await settle(registry, id)).toMatchObject({ status: 'delivered' });
     expect(fakeCodexCalls(log)).toEqual([{ args: ['queue', `--thread=${THREAD}`, '--message=roda os testes'], codexHome }]);
-    expect(snapAgent(office, MAIN)!.recent.some((a) => a.text === 'Mensagem pelo Habblaud' && a.detail === 'roda os testes')).toBe(true);
+    expect(snapAgent(office, MAIN)!.recent.some((a) => a.text === 'Mensagem pelo FX Intelligence' && a.detail === 'roda os testes')).toBe(true);
     // A caixa de entrada do plugin nunca entrega mensagens do Codex (nem conhece o agente do Codex).
     expect(registry.inbox({ session: THREAD, account: '.codex' })).toEqual([]);
   });

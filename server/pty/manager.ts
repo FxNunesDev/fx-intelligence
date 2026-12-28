@@ -1,4 +1,4 @@
-// Terminal interativo: o Habblaud abre o Claude Code num pseudo-terminal (node-pty) e o navegador mostra e
+// Terminal interativo: o FX Intelligence abre o Claude Code num pseudo-terminal (node-pty) e o navegador mostra e
 // controla esse terminal (xterm.js). Saída via SSE em GET /api/pty/:id/stream; entrada, redimensionamento e
 // encerramento via POST (rotas em http/pty.ts).
 //
@@ -7,9 +7,9 @@
 // ou noutro terminal (só processos que o registro de sessões do Claude Code confirma como sessão e cujo início
 // e executável batem com o registro: pty/procinfo.ts).
 //
-// Segurança: quem controla um terminal destes executa comandos na máquina. O recurso é opt-in (HABBLAUD_PTY=1),
+// Segurança: quem controla um terminal destes executa comandos na máquina. O recurso é opt-in (FX_PTY=1),
 // as rotas só aceitam conexões do próprio computador (ver http/pty.ts) e ele fica desligado no Docker.
-import { chmodSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -123,7 +123,7 @@ const ADOPT_EVERY_MS = 1_000;
 const ADOPT_TRIES = 120;
 
 /**
- * Variáveis que o Claude Code põe no ambiente das próprias ferramentas. Se o Habblaud foi iniciado de dentro
+ * Variáveis que o Claude Code põe no ambiente das próprias ferramentas. Se o FX Intelligence foi iniciado de dentro
  * de uma sessão, o Claude aberto aqui se acharia uma sessão-filha (e desligaria o transcript).
  */
 const INHERITED_SESSION_VARS = [
@@ -187,6 +187,17 @@ interface SpawnPlan {
   rows: number;
 }
 
+/** Shell do sistema para o terminal da pasta (não depende do Claude Code). */
+function shellCommand(): { file: string; args: string[] } {
+  if (process.platform === 'win32') {
+    const root = process.env.SystemRoot || 'C:\\Windows';
+    const ps = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    if (existsSync(ps)) return { file: ps, args: ['-NoLogo'] };
+    return { file: process.env.ComSpec || join(root, 'System32', 'cmd.exe'), args: [] };
+  }
+  return { file: process.env.SHELL || '/bin/bash', args: ['-l'] };
+}
+
 export class PtyError extends Error {
   constructor(
     readonly status: number,
@@ -247,6 +258,52 @@ export class PtyManager {
   /** Abre uma sessão nova do Claude Code na pasta (`cwd` absoluto), na conta pedida (ou na padrão). */
   create(p: { cwd: unknown; account?: unknown; cols?: unknown; rows?: unknown }): PtyInfo {
     return this.spawn(this.plan(p, this.takeovers.size));
+  }
+
+  /** Abre um shell do sistema na pasta (Windows: PowerShell), sem depender do Claude Code. */
+  createShell(p: { cwd: unknown; cols?: unknown; rows?: unknown }): PtyInfo {
+    const spawn = this.opts.spawn;
+    if (!spawn) throw new PtyError(503, tr('terminal desligado: {0}', [this.opts.disabledReason ?? tr('indisponível')]));
+    if (typeof p.cwd !== 'string' || !isAbsolute(p.cwd)) throw new PtyError(400, tr('informe a pasta do projeto (caminho absoluto)'));
+    const cwd = resolve(p.cwd);
+    let isDir = false;
+    try {
+      isDir = statSync(cwd).isDirectory();
+    } catch {
+      // tratado abaixo
+    }
+    if (!isDir) throw new PtyError(400, tr('pasta não encontrada: {0}', [cwd]));
+    const running = [...this.ptys.values()].filter((t) => t.info.exitedAt === undefined).length;
+    if (running >= MAX_PTYS) throw new PtyError(429, tr('limite de {0} terminais abertos', [MAX_PTYS]));
+    const cols = clampInt(p.cols, 20, 400, 100);
+    const rows = clampInt(p.rows, 5, 200, 30);
+    const shell = shellCommand();
+    const env: NodeJS.ProcessEnv = { ...(this.opts.env ?? process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+    for (const k of INHERITED_SESSION_VARS) delete env[k];
+    let proc: PtyProcess;
+    try {
+      proc = spawn(shell.file, shell.args, { cwd, cols, rows, env });
+    } catch (err) {
+      throw new PtyError(500, tr('não consegui abrir o terminal: {0}', [errMsg(err)]));
+    }
+    const id = `s${++this.seq}-${proc.pid}`;
+    const info: PtyInfo = { id, pid: proc.pid, cwd, account: 'shell', agentId: `shell:${proc.pid}`, startedAt: this.now(), kind: 'shell' };
+    const pty: Pty = { info, proc, screen: this.createScreen(cols, rows), clients: new Set(), pending: new Map() };
+    this.ptys.set(id, pty);
+    proc.onData((data) => {
+      pty.screen.write(data);
+      for (const queue of pty.pending.values()) queue.push(data);
+      this.broadcast(pty, 'data', data);
+    });
+    proc.onExit(({ exitCode }) => {
+      pty.info.exitedAt = this.now();
+      pty.info.exitCode = exitCode;
+      this.broadcast(pty, 'exit', { code: exitCode });
+      this.opts.onChange();
+    });
+    log.info(tr('Terminal shell {0} aberto em {1}.', [id, cwd]));
+    this.opts.onChange();
+    return { ...info };
   }
 
   /**
@@ -400,7 +457,7 @@ export class PtyManager {
     if (!this.opts.spawn) throw new PtyError(503, tr('terminal desligado: {0}', [this.opts.disabledReason ?? tr('indisponível')]));
     // Antes de tudo (o "assumir" encerra a sessão de lá depois daqui): um claude que não roda abriria um terminal que
     // sai na hora.
-    if (!isExecutableFile(this.opts.claudeBin)) throw new PtyError(503, tr('o executável do Claude Code não roda: {0} (confira o HABBLAUD_CLAUDE_BIN)', [this.opts.claudeBin]));
+    if (!isExecutableFile(this.opts.claudeBin)) throw new PtyError(503, tr('o executável do Claude Code não roda: {0} (confira o FX_CLAUDE_BIN)', [this.opts.claudeBin]));
     if (typeof p.cwd !== 'string' || !isAbsolute(p.cwd)) throw new PtyError(400, tr('informe a pasta do projeto (caminho absoluto)'));
     const cwd = resolve(p.cwd);
     let isDir = false;
@@ -500,7 +557,7 @@ export class PtyManager {
   }
 
   /**
-   * Agente principal aberto fora do Habblaud, confirmado pelo registro de sessões da conta (mesma sessão) e pelo
+   * Agente principal aberto fora do FX Intelligence, confirmado pelo registro de sessões da conta (mesma sessão) e pelo
    * sistema (o processo com esse PID começou quando o registro diz e é o Claude Code).
    */
   private async external(agentId: string): Promise<ExternalProc> {

@@ -76,9 +76,9 @@ describe('detecção de contas', () => {
     const linux = [join(home, '.claude'), join(home, '.claude-conta2')];
     const wsl = { WSL_DISTRO_NAME: 'Ubuntu' };
     expect(discoverObservedClaudeDirs(wsl, home, mounts)).toEqual([...linux, win]);
-    // Fora do WSL não olha os discos montados; HABBLAUD_CLAUDE_DIRS continua substituindo tudo.
+    // Fora do WSL não olha os discos montados; FX_CLAUDE_DIRS continua substituindo tudo.
     expect(discoverObservedClaudeDirs({}, home, mounts)).toEqual(linux);
-    expect(discoverObservedClaudeDirs({ ...wsl, HABBLAUD_CLAUDE_DIRS: '/x/a' }, home, mounts)).toEqual([resolve('/x/a')]);
+    expect(discoverObservedClaudeDirs({ ...wsl, FX_CLAUDE_DIRS: '/x/a' }, home, mounts)).toEqual([resolve('/x/a')]);
     // Os instaladores (hooks, mod, statusline) nunca mexem no Claude Code do Windows.
     expect(discoverClaudeDirs(wsl, home)).toEqual(linux);
   });
@@ -96,7 +96,7 @@ describe('detecção de contas', () => {
     const extra = join(home, 'outra');
     mkdirSync(extra);
     expect(discoverClaudeDirs({ CLAUDE_CONFIG_DIR: extra }, home)).toContain(extra);
-    expect(discoverClaudeDirs({ HABBLAUD_CLAUDE_DIRS: ' /x/a , ~/b ' }, home)).toEqual([resolve('/x/a'), join(home, 'b')]);
+    expect(discoverClaudeDirs({ FX_CLAUDE_DIRS: ' /x/a , ~/b ' }, home)).toEqual([resolve('/x/a'), join(home, 'b')]);
   });
 
   it('pasta do Codex (CODEX_HOME) não vira conta do Claude Code, por nenhum caminho', () => {
@@ -130,12 +130,12 @@ describe('detecção de contas', () => {
 
     expect(discoverClaudeDirs({}, home)).toEqual([join(home, '.claude'), join(home, '.claude-conta2'), misto]);
     expect(codexDirsRefused({}, home)).toEqual([disfarcado]);
-    // CLAUDE_CONFIG_DIR e HABBLAUD_CLAUDE_DIRS apontando para o Codex: fora (o resto da lista segue igual).
+    // CLAUDE_CONFIG_DIR e FX_CLAUDE_DIRS apontando para o Codex: fora (o resto da lista segue igual).
     expect(discoverClaudeDirs({ CLAUDE_CONFIG_DIR: codex }, home)).not.toContain(codex);
     expect(codexDirsRefused({ CLAUDE_CONFIG_DIR: codex }, home)).toEqual([disfarcado, codex]);
-    expect(discoverClaudeDirs({ HABBLAUD_CLAUDE_DIRS: `~/.claude,~/.codex,/x/a` }, home)).toEqual([join(home, '.claude'), resolve('/x/a')]);
-    expect(codexDirsRefused({ HABBLAUD_CLAUDE_DIRS: `~/.claude,~/.codex,/x/a` }, home)).toEqual([codex]);
-    const env = { HABBLAUD_ACCOUNTS: JSON.stringify([{ id: '.codex', mountDir: codex }]) };
+    expect(discoverClaudeDirs({ FX_CLAUDE_DIRS: `~/.claude,~/.codex,/x/a` }, home)).toEqual([join(home, '.claude'), resolve('/x/a')]);
+    expect(codexDirsRefused({ FX_CLAUDE_DIRS: `~/.claude,~/.codex,/x/a` }, home)).toEqual([codex]);
+    const env = { FX_ACCOUNTS: JSON.stringify([{ id: '.codex', mountDir: codex }]) };
     expect(discoverClaudeDirs(env, home)).not.toContain(codex);
   });
 
@@ -178,16 +178,16 @@ describe('detecção de contas', () => {
       mkdirSync(join(home, '.claude', 'projects'), { recursive: true });
       const [only] = detectAccounts([join(home, '.claude')], { home, env: {} });
       expect(only).toMatchObject({ short: 'A', name: 'Claude Code' });
-      const named = detectAccounts([join(home, '.claude')], { home, env: { HABBLAUD_ACCOUNTS: JSON.stringify([{ id: '.claude', name: 'Trabalho' }]) } });
+      const named = detectAccounts([join(home, '.claude')], { home, env: { FX_ACCOUNTS: JSON.stringify([{ id: '.claude', name: 'Trabalho' }]) } });
       expect(named[0].name).toBe('Trabalho');
     } finally {
       tmp.cleanup();
     }
   });
 
-  it('HABBLAUD_ACCOUNTS (Docker) sobrepõe metadados casando por id ou mountDir', () => {
+  it('FX_ACCOUNTS (Docker) sobrepõe metadados casando por id ou mountDir', () => {
     const env = {
-      HABBLAUD_ACCOUNTS: JSON.stringify([
+      FX_ACCOUNTS: JSON.stringify([
         { id: '.claude', configDir: '/Users/x/.claude', mountDir: join(home, '.claude'), short: 'C', email: 'host@x.com', plan: 'Max', color: '#000000' },
         { mountDir: join(home, '.claude-conta2'), configDir: '/Users/x/.claude-conta2', short: 'D', name: 'Pessoal', cachedUsage: { fetchedAtMs: 5 } },
       ]),
@@ -215,6 +215,10 @@ describe('uso (5h e semanal)', () => {
       fiveHour: { utilization: 42.5, resetsAt: Date.parse('2026-10-06T14:00:00.123Z') },
       sevenDay: { utilization: 15, resetsAt: Date.parse('2026-10-09T23:00:00Z') },
       sevenDaySonnet: { utilization: 3 },
+      windows: [
+        { windowMinutes: 300, usedPercent: 42.5, resetsAt: Date.parse('2026-10-06T14:00:00.123Z') },
+        { windowMinutes: 10080, usedPercent: 15, resetsAt: Date.parse('2026-10-09T23:00:00Z') },
+      ],
     });
     expect(usageFromWindows({}, 'cache', NOW)).toBeUndefined();
   });
@@ -239,6 +243,8 @@ describe('uso (5h e semanal)', () => {
     expect(later.fiveHour).toBeUndefined();
     expect(later.sevenDay).toBeUndefined();
     expect(later).toMatchObject({ source: 'cache', fetchedAt: NOW });
+    // `windows` fica: o cartão continua com os medidores e mostra "— renovada" em vez de "sem dados de uso".
+    expect(later.windows).toEqual(u.windows);
     // O original não é alterado.
     expect(u.fiveHour?.utilization).toBe(42.5);
   });

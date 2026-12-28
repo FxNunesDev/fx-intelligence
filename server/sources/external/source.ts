@@ -1,4 +1,4 @@
-// Agentes externos: ferramentas sem suporte próprio no Habblaud (ex.: o Grok, que não grava as conversas no
+// Agentes externos: ferramentas sem suporte próprio no FX Intelligence (ex.: o Grok, que não grava as conversas no
 // computador nem tem hooks como os do Claude Code e do Codex) entram no escritório mandando eventos para
 // POST /api/external/events (server/external/http.ts), de um script, de um hook ou de um wrapper
 // (scripts/agent-event.mjs faz isso pela linha de comando).
@@ -15,7 +15,7 @@
 //   idle      terminou o turno
 //   end       a sessão fechou (o personagem vai embora)
 // O primeiro evento de uma sessão precisa do `cwd` (a pasta do projeto, que define a sala). Uma sessão sem eventos
-// por HABBLAUD_EXTERNAL_TTL minutos (padrão 30) sai sozinha: o script que a acompanhava pode ter morrido sem `end`.
+// por FX_EXTERNAL_TTL minutos (padrão 30) sai sozinha: o script que a acompanhava pode ter morrido sem `end`.
 import type { Activity, ActivityKind, AgentStats, AgentStatus, SourceInfo } from '../../../shared/types';
 import { describePrompt, describeTool, maskSecrets, truncate } from '../../../shared/activity';
 import { tr } from '../../../shared/i18n';
@@ -189,7 +189,7 @@ export class ExternalSource implements AgentSource, ExternalLive {
     return undefined;
   }
 
-  /** Tira as sessões sem eventos há mais de HABBLAUD_EXTERNAL_TTL minutos. */
+  /** Tira as sessões sem eventos há mais de FX_EXTERNAL_TTL minutos. */
   sweep(): void {
     const limit = this.now() - this.ttlMs;
     for (const s of [...this.sessions.values()]) if (s.lastAt < limit) this.close(s);

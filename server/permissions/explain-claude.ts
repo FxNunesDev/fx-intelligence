@@ -1,6 +1,6 @@
-// Refino opcional da explicação em linguagem de leigo (HABBLAUD_EXPLICAR=claude): o servidor pede ao Claude Code deste
+// Refino opcional da explicação em linguagem de leigo (FX_EXPLICAR=claude): o servidor pede ao Claude Code deste
 // computador (`claude -p --model haiku`) uma frase melhor para o `what`, por cima da explicação automática de
-// shared/explain.ts. Desligado por padrão: usa o plano de quem roda o Habblaud (uma chamada curta por pedido) e leva
+// shared/explain.ts. Desligado por padrão: usa o plano de quem roda o FX Intelligence (uma chamada curta por pedido) e leva
 // alguns segundos. Regras:
 // - só o texto muda: o risco (baixo/médio/alto) continua o da heurística, nunca o do modelo;
 // - tempo limite de 8 s; sem resposta, com erro ou resposta estranha (vazia, longa demais, várias linhas), fica o
@@ -63,7 +63,7 @@ function cacheKey(info: Pick<PermissionRequestInfo, 'tool' | 'title' | 'input'>)
 
 const defaultRun: Runner = (bin, args, stdin, timeoutMs) =>
   new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } });
+    const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } });
     let out = '';
     let err = '';
     let done = false;

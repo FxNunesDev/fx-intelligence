@@ -43,19 +43,19 @@ const acc = (id: string, extra: Partial<DetectedAccount> = {}): DetectedAccount 
 const slash = (p: string) => p.replaceAll('\\', '/');
 
 describe('docker-up', () => {
-  it('a linha do Habblaud World: o padrão sem URL; ligado com o endereço conferido; o ambiente vale mais que o .env', () => {
-    expect(worldLine({})).toBe('Habblaud World: ligado: https://server.habblaud.com (padrão)');
-    expect(worldLine({ HABBLAUD_WORLD_URL: 'wss://server.habblaud.com/' })).toBe('Habblaud World: ligado: https://server.habblaud.com');
+  it('a linha do FX World: o padrão sem URL; ligado com o endereço conferido; o ambiente vale mais que o .env', () => {
+    expect(worldLine({})).toBe('FX World: ligado: https://server.habblaud.com (padrão)');
+    expect(worldLine({ FX_WORLD_URL: 'wss://server.habblaud.com/' })).toBe('FX World: ligado: https://server.habblaud.com');
     // Do .env (o Compose lê sozinho), com aspas.
-    const file = 'HABBLAUD_WORLD_URL="http://host.docker.internal:4848"\nHABBLAUD_WORLD_DEV=1\n';
-    expect(worldLine({}, file)).toBe('Habblaud World: ligado: http://host.docker.internal:4848');
+    const file = 'FX_WORLD_URL="http://host.docker.internal:4848"\nFX_WORLD_DEV=1\n';
+    expect(worldLine({}, file)).toBe('FX World: ligado: http://host.docker.internal:4848');
     // Sem o modo de desenvolvimento, http:// é recusado (e o motivo aparece); no container não há --dev.
-    expect(worldLine({ HABBLAUD_WORLD_URL: 'http://host.docker.internal:4848' })).toMatch(/^Habblaud World: desligado \(HABBLAUD_WORLD_URL com http:\/\/.*desenvolvimento/);
+    expect(worldLine({ FX_WORLD_URL: 'http://host.docker.internal:4848' })).toMatch(/^FX World: desligado \(FX_WORLD_URL com http:\/\/.*desenvolvimento/);
     // O ambiente ganha do .env, até vazio.
-    expect(worldLine({ HABBLAUD_WORLD_URL: '' }, file)).toBe('Habblaud World: ligado: https://server.habblaud.com (padrão)');
-    expect(worldLine({ HABBLAUD_WORLD: '0' }, file)).toBe('Habblaud World: desligado (HABBLAUD_WORLD=0).');
+    expect(worldLine({ FX_WORLD_URL: '' }, file)).toBe('FX World: ligado: https://server.habblaud.com (padrão)');
+    expect(worldLine({ FX_WORLD: '0' }, file)).toBe('FX World: desligado (FX_WORLD=0).');
     // Nunca repete a URL crua (pode ter usuário e senha).
-    expect(worldLine({ HABBLAUD_WORLD_URL: 'https://ana:segredo@server.habblaud.com' })).not.toContain('segredo');
+    expect(worldLine({ FX_WORLD_URL: 'https://ana:segredo@server.habblaud.com' })).not.toContain('segredo');
   });
 
   it('argumentos', () => {
@@ -92,10 +92,10 @@ describe('docker-up', () => {
 
   it('override: somente leitura, sem criar pastas no host, `$` escapado e a pasta do statusline em /usage', () => {
     const mounts = planMounts(['/Users/fu$lano/.claude'], [acc('.claude', { email: 'a@b.c', cachedUsage: { fetchedAtMs: 1, utilization: {} } })], slash);
-    const yml = renderOverride(mounts, new Date('2026-10-06T00:00:00Z'), '/Users/fulano/.habblaud/usage');
+    const yml = renderOverride(mounts, new Date('2026-10-06T00:00:00Z'), '/Users/fulano/.fx-intelligence/usage');
     expect(yml).toContain('source: "/Users/fu$$lano/.claude/projects"');
-    expect(yml).toContain('HABBLAUD_USAGE_DIR: "/usage"');
-    expect(yml).toContain('source: "/Users/fulano/.habblaud/usage"\n        target: "/usage"\n        read_only: true');
+    expect(yml).toContain('FX_USAGE_DIR: "/usage"');
+    expect(yml).toContain('source: "/Users/fulano/.fx-intelligence/usage"\n        target: "/usage"\n        read_only: true');
     const binds = yml.split('- type: bind').length - 1;
     expect(binds).toBe(3);
     expect(yml.match(/read_only: true/g)).toHaveLength(3);
@@ -125,20 +125,20 @@ describe('docker-up', () => {
     ]);
     const claude = planMounts(['/Users/fulano/.claude'], [acc('.claude')], slash);
     const yml = renderOverride(claude, new Date(0), undefined, undefined, codex);
-    expect(yml).toContain('HABBLAUD_CODEX_DIRS: "/codex/.codex"');
+    expect(yml).toContain('FX_CODEX_DIRS: "/codex/.codex"');
     expect(yml).toContain(`source: "/real${host}/thread-writer-locks"\n        target: "/codex/.codex/thread-writer-locks"\n        read_only: true`);
     expect(yml.match(/read_only: true/g)).toHaveLength(4);
     for (const secret of ['auth.json', 'config.toml', 'history.jsonl', 'shell_snapshots', 'sqlite', 'logs_']) expect(yml).not.toContain(secret);
-    const accounts = JSON.parse(JSON.parse(/HABBLAUD_ACCOUNTS: (".*")/.exec(yml)![1]) as string) as Array<Record<string, unknown>>;
+    const accounts = JSON.parse(JSON.parse(/FX_ACCOUNTS: (".*")/.exec(yml)![1]) as string) as Array<Record<string, unknown>>;
     expect(accounts.map((a) => [a.id, a.provider, a.configDir])).toEqual([
       ['.claude', undefined, '/Users/fulano/.claude'],
       ['.codex', 'codex', host],
     ]);
-    // Sem Codex: nada de HABBLAUD_CODEX_DIRS.
-    expect(renderOverride(claude)).not.toContain('HABBLAUD_CODEX_DIRS');
-    expect(codexDisabled({ HABBLAUD_CODEX: '0' })).toBe(true);
-    expect(codexDisabled({ HABBLAUD_CODEX: 'off' })).toBe(true);
-    expect(codexDisabled({ HABBLAUD_CODEX: '1' })).toBe(false);
+    // Sem Codex: nada de FX_CODEX_DIRS.
+    expect(renderOverride(claude)).not.toContain('FX_CODEX_DIRS');
+    expect(codexDisabled({ FX_CODEX: '0' })).toBe(true);
+    expect(codexDisabled({ FX_CODEX: 'off' })).toBe(true);
+    expect(codexDisabled({ FX_CODEX: '1' })).toBe(false);
     expect(codexDisabled({})).toBe(false);
   });
 
@@ -168,7 +168,7 @@ describe('docker-up: migração do nome antigo (CodeTown)', () => {
       { kind: 'remove-container', name: 'codetown' },
       { kind: 'remove-network', name: 'codetown_default' },
       { kind: 'compose', args: ['up', '--no-start', '--build'] },
-      { kind: 'copy-volume', from: 'codetown_codetown-data', to: 'habblaud_habblaud-data' },
+      { kind: 'copy-volume', from: 'codetown_codetown-data', to: 'fx-intelligence_fx-intelligence-data' },
       { kind: 'compose', args: ['up', '-d'] },
     ]);
     // O volume antigo nunca é apagado: só vira dica no fim, junto com a imagem.
@@ -179,7 +179,7 @@ describe('docker-up: migração do nome antigo (CodeTown)', () => {
     expect(planUp({ ...none, legacyVolume: true }, false)).toEqual({
       steps: [
         { kind: 'compose', args: ['up', '--no-start'] },
-        { kind: 'copy-volume', from: 'codetown_codetown-data', to: 'habblaud_habblaud-data' },
+        { kind: 'copy-volume', from: 'codetown_codetown-data', to: 'fx-intelligence_fx-intelligence-data' },
         { kind: 'compose', args: ['up', '-d'] },
       ],
       cleanup: ['docker volume rm codetown_codetown-data'],
@@ -203,13 +203,13 @@ describe('docker-up: migração do nome antigo (CodeTown)', () => {
     });
   });
 
-  it('cópia: imagem do Habblaud como root, sem rede, volume antigo só leitura', () => {
+  it('cópia: imagem do FX Intelligence como root, sem rede, volume antigo só leitura', () => {
     const args = copyVolumeArgs('velho', 'novo');
     expect(args[0]).toBe('run');
     expect(args).toContain('--rm');
     expect(args.join(' ')).toContain('--user 0:0 --entrypoint sh');
     expect(args.join(' ')).toContain('--network none');
-    expect(args.join(' ')).toContain('-v velho:/from:ro -v novo:/to habblaud:local -c ');
+    expect(args.join(' ')).toContain('-v velho:/from:ro -v novo:/to fx-intelligence:local -c ');
     const script = args.at(-1)!;
     expect(script).toMatch(/^set -e; cp -a \/from\/\. \/to\/;/);
     expect(script).toContain('chown "$(stat -c %u:%g /from)" /to');
@@ -220,22 +220,22 @@ describe('docker-up: migração do nome antigo (CodeTown)', () => {
       '# CODETOWN_COMENTADA=1',
       'CODETOWN_BIND=0.0.0.0',
       '  export CODETOWN_PORT = 4848',
-      'HABBLAUD_DEMO=1',
+      'FX_DEMO=1',
       '',
       'SEM_IGUAL',
       '1INVALIDA=x',
       'SEGREDO=CODETOWN_X=y\r',
     ].join('\n');
     const keys = envFileKeys(text);
-    expect(keys).toEqual(['CODETOWN_BIND', 'CODETOWN_PORT', 'HABBLAUD_DEMO', 'SEGREDO']);
+    expect(keys).toEqual(['CODETOWN_BIND', 'CODETOWN_PORT', 'FX_DEMO', 'SEGREDO']);
     const msg = legacyEnvWarning(keys, 'no .env');
-    expect(msg).toBe('variáveis do nome antigo ignoradas no .env: CODETOWN_BIND → HABBLAUD_BIND, CODETOWN_PORT → HABBLAUD_PORT. Renomeie para valer de novo.');
+    expect(msg).toBe('variáveis do nome antigo ignoradas no .env: CODETOWN_BIND → FX_BIND, CODETOWN_PORT → FX_PORT. Renomeie para valer de novo.');
     expect(msg).not.toContain('0.0.0.0');
     expect(envFileKeys('')).toEqual([]);
   });
 });
 
-describe('docker-up: Codex — índice das sessões, conta sem sessions/ e HABBLAUD_CODEX no .env', () => {
+describe('docker-up: Codex — índice das sessões, conta sem sessions/ e FX_CODEX no .env', () => {
   const codex = (id: string): DetectedAccount => ({ id, provider: 'codex', configDir: `/Users/fulano/${id}`, short: 'CX', name: 'Codex', color: '#5cc97b' });
 
   it('monta também o session_index.jsonl (pedido como arquivo), depois das pastas e somente leitura', () => {
@@ -274,7 +274,7 @@ describe('docker-up: Codex — índice das sessões, conta sem sessions/ e HABBL
     expect(mounts.map((m) => m.account.id)).toEqual(['.codex']);
     expect(codexAccountsPayload(mounts).map((p) => p.id)).toEqual(['.codex']);
     const yml = renderOverride([], new Date(0), undefined, undefined, mounts);
-    expect(yml).toContain('HABBLAUD_CODEX_DIRS: "/codex/.codex"\n');
+    expect(yml).toContain('FX_CODEX_DIRS: "/codex/.codex"\n');
     expect(yml).not.toContain('.codex-sem-sessions');
   });
 
@@ -310,46 +310,46 @@ describe('docker-up: Codex — índice das sessões, conta sem sessions/ e HABBL
   });
 
   it('.env: o valor de uma variável como o Compose lê (export, aspas, comentário, CRLF, BOM; a última vale)', () => {
-    expect(envFileValue('HABBLAUD_CODEX=0', 'HABBLAUD_CODEX')).toBe('0');
-    expect(envFileValue('\uFEFFHABBLAUD_CODEX=0\r\nHABBLAUD_DEMO=1\r\n', 'HABBLAUD_CODEX')).toBe('0');
-    expect(envFileValue('  export HABBLAUD_CODEX = off  ', 'HABBLAUD_CODEX')).toBe('off');
-    expect(envFileValue('HABBLAUD_CODEX="0"', 'HABBLAUD_CODEX')).toBe('0');
-    expect(envFileValue("HABBLAUD_CODEX='0' # sem Codex", 'HABBLAUD_CODEX')).toBe('0');
-    expect(envFileValue('HABBLAUD_CODEX="a # b"', 'HABBLAUD_CODEX')).toBe('a # b');
-    expect(envFileValue('HABBLAUD_CODEX=0 # sem Codex', 'HABBLAUD_CODEX')).toBe('0');
+    expect(envFileValue('FX_CODEX=0', 'FX_CODEX')).toBe('0');
+    expect(envFileValue('\uFEFFFX_CODEX=0\r\nFX_DEMO=1\r\n', 'FX_CODEX')).toBe('0');
+    expect(envFileValue('  export FX_CODEX = off  ', 'FX_CODEX')).toBe('off');
+    expect(envFileValue('FX_CODEX="0"', 'FX_CODEX')).toBe('0');
+    expect(envFileValue("FX_CODEX='0' # sem Codex", 'FX_CODEX')).toBe('0');
+    expect(envFileValue('FX_CODEX="a # b"', 'FX_CODEX')).toBe('a # b');
+    expect(envFileValue('FX_CODEX=0 # sem Codex', 'FX_CODEX')).toBe('0');
     // Sem um espaço logo antes do #, não é comentário (regra do Compose; tabulação não conta).
-    expect(envFileValue('HABBLAUD_CODEX=0#x', 'HABBLAUD_CODEX')).toBe('0#x');
-    expect(envFileValue('HABBLAUD_CODEX=1 \t# x', 'HABBLAUD_CODEX')).toBe('1 \t# x');
+    expect(envFileValue('FX_CODEX=0#x', 'FX_CODEX')).toBe('0#x');
+    expect(envFileValue('FX_CODEX=1 \t# x', 'FX_CODEX')).toBe('1 \t# x');
     // O Compose também aceita `NOME: valor`.
-    expect(envFileValue('HABBLAUD_CODEX: 0', 'HABBLAUD_CODEX')).toBe('0');
-    expect(envFileValue('HABBLAUD_CODEX:off', 'HABBLAUD_CODEX')).toBe('off');
-    expect(envFileValue('HABBLAUD_CODEX=', 'HABBLAUD_CODEX')).toBe('');
-    expect(envFileValue('HABBLAUD_CODEX=0\nHABBLAUD_CODEX=1', 'HABBLAUD_CODEX')).toBe('1');
-    expect(envFileValue('# HABBLAUD_CODEX=0', 'HABBLAUD_CODEX')).toBeUndefined();
-    expect(envFileValue('HABBLAUD_CODEX_DIRS=/x\nX_HABBLAUD_CODEX=0', 'HABBLAUD_CODEX')).toBeUndefined();
-    expect(envFileValue('', 'HABBLAUD_CODEX')).toBeUndefined();
+    expect(envFileValue('FX_CODEX: 0', 'FX_CODEX')).toBe('0');
+    expect(envFileValue('FX_CODEX:off', 'FX_CODEX')).toBe('off');
+    expect(envFileValue('FX_CODEX=', 'FX_CODEX')).toBe('');
+    expect(envFileValue('FX_CODEX=0\nFX_CODEX=1', 'FX_CODEX')).toBe('1');
+    expect(envFileValue('# FX_CODEX=0', 'FX_CODEX')).toBeUndefined();
+    expect(envFileValue('FX_CODEX_DIRS=/x\nX_FX_CODEX=0', 'FX_CODEX')).toBeUndefined();
+    expect(envFileValue('', 'FX_CODEX')).toBeUndefined();
   });
 
-  it('HABBLAUD_CODEX=0 só no .env também desliga o Codex; o ambiente vence o .env, como no Compose', () => {
-    expect(codexDisabled({}, 'HABBLAUD_CODEX=0\n')).toBe(true);
-    expect(codexDisabled({}, '\uFEFFHABBLAUD_DEMO=1\r\nHABBLAUD_CODEX=off # sem Codex\r\n')).toBe(true);
-    expect(codexDisabled({}, 'HABBLAUD_CODEX: 0')).toBe(true);
-    expect(codexDisabled({}, 'HABBLAUD_CODEX=1 \t# x')).toBe(true);
-    expect(codexDisabled({}, 'HABBLAUD_CODEX=1')).toBe(false);
-    expect(codexDisabled({}, 'HABBLAUD_CODEX=')).toBe(false);
-    expect(codexDisabled({}, '# HABBLAUD_CODEX=0')).toBe(false);
+  it('FX_CODEX=0 só no .env também desliga o Codex; o ambiente vence o .env, como no Compose', () => {
+    expect(codexDisabled({}, 'FX_CODEX=0\n')).toBe(true);
+    expect(codexDisabled({}, '\uFEFFFX_DEMO=1\r\nFX_CODEX=off # sem Codex\r\n')).toBe(true);
+    expect(codexDisabled({}, 'FX_CODEX: 0')).toBe(true);
+    expect(codexDisabled({}, 'FX_CODEX=1 \t# x')).toBe(true);
+    expect(codexDisabled({}, 'FX_CODEX=1')).toBe(false);
+    expect(codexDisabled({}, 'FX_CODEX=')).toBe(false);
+    expect(codexDisabled({}, '# FX_CODEX=0')).toBe(false);
     expect(codexDisabled({}, '')).toBe(false);
     expect(codexDisabled({}, undefined)).toBe(false);
     // O docker-up repassa o process.env ao Compose, e o Compose dá preferência ao ambiente sobre o .env.
-    expect(codexDisabled({ HABBLAUD_CODEX: '1' }, 'HABBLAUD_CODEX=0')).toBe(false);
-    expect(codexDisabled({ HABBLAUD_CODEX: '0' }, 'HABBLAUD_CODEX=1')).toBe(true);
+    expect(codexDisabled({ FX_CODEX: '1' }, 'FX_CODEX=0')).toBe(false);
+    expect(codexDisabled({ FX_CODEX: '0' }, 'FX_CODEX=1')).toBe(true);
     // Definida e vazia no ambiente também vence o .env (no Compose, o container recebe "").
-    expect(codexDisabled({ HABBLAUD_CODEX: '' }, 'HABBLAUD_CODEX=0')).toBe(false);
+    expect(codexDisabled({ FX_CODEX: '' }, 'FX_CODEX=0')).toBe(false);
   });
 
-  it('docker-compose.yml repassa HABBLAUD_CODEX (do ambiente ou do .env) ao servidor no container', () => {
+  it('docker-compose.yml repassa FX_CODEX (do ambiente ou do .env) ao servidor no container', () => {
     const yml = readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8');
-    expect(yml).toMatch(/^ {6}HABBLAUD_CODEX: \$\{HABBLAUD_CODEX:-\}\r?$/m);
+    expect(yml).toMatch(/^ {6}FX_CODEX: \$\{FX_CODEX:-\}\r?$/m);
   });
 });
 
@@ -358,30 +358,30 @@ describe('docker-up: chave local do hook do Codex', () => {
     kind === 'dir' && slash(p).endsWith('/sessions') ? slash(p) : undefined,
   );
 
-  it('monta SÓ o arquivo da chave, somente leitura e sem criar nada no host, em /keys/codex-hook.key, e passa o caminho em HABBLAUD_CODEX_HOOK_KEY', () => {
-    const yml = renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], '/Users/fu$lano/.habblaud/codex-hook.key');
-    expect(yml).toContain('HABBLAUD_CODEX_HOOK_KEY: "/keys/codex-hook.key"');
+  it('monta SÓ o arquivo da chave, somente leitura e sem criar nada no host, em /keys/codex-hook.key, e passa o caminho em FX_CODEX_HOOK_KEY', () => {
+    const yml = renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], '/Users/fu$lano/.fx-intelligence/codex-hook.key');
+    expect(yml).toContain('FX_CODEX_HOOK_KEY: "/keys/codex-hook.key"');
     expect(yml).toContain(
-      '      - type: bind\n        source: "/Users/fu$$lano/.habblaud/codex-hook.key"\n        target: "/keys/codex-hook.key"\n        read_only: true\n        bind:\n          create_host_path: false',
+      '      - type: bind\n        source: "/Users/fu$$lano/.fx-intelligence/codex-hook.key"\n        target: "/keys/codex-hook.key"\n        read_only: true\n        bind:\n          create_host_path: false',
     );
     expect(yml.match(/read_only: true/g)).toHaveLength(2);
     expect(yml.match(/create_host_path: false/g)).toHaveLength(2);
-    // Nunca a pasta ~/.habblaud inteira (lá ficam nomes, uso e linha do tempo).
-    expect(yml).not.toContain('source: "/Users/fu$$lano/.habblaud"');
+    // Nunca a pasta ~/.fx-intelligence inteira (lá ficam nomes, uso e linha do tempo).
+    expect(yml).not.toContain('source: "/Users/fu$$lano/.fx-intelligence"');
   });
 
   it('sem a chave (Codex desligado, sem contas do Codex ou falha ao criar): nada de chave no override', () => {
     for (const yml of [renderOverride([], new Date(0), undefined, undefined, codex), renderOverride([], new Date(0))]) {
-      expect(yml).not.toContain('HABBLAUD_CODEX_HOOK_KEY');
+      expect(yml).not.toContain('FX_CODEX_HOOK_KEY');
       expect(yml).not.toContain('codex-hook.key');
       expect(yml).not.toContain('group_add');
     }
   });
 
   it('com o grupo da chave: group_add com esse gid (o usuário do container lê a chave 0640); sem ele, nada', () => {
-    const yml = renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], '/home/fulano/.habblaud/codex-hook.key', 1001);
+    const yml = renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], '/home/fulano/.fx-intelligence/codex-hook.key', 1001);
     expect(yml).toContain('    group_add:\n      - "1001"\n    volumes:');
-    expect(renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], '/home/fulano/.habblaud/codex-hook.key')).not.toContain('group_add');
+    expect(renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], '/home/fulano/.fx-intelligence/codex-hook.key')).not.toContain('group_add');
     // O grupo só existe junto da chave.
     expect(renderOverride([], new Date(0), undefined, undefined, codex, undefined, [], undefined, 1001)).not.toContain('group_add');
   });

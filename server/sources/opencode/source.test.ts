@@ -9,6 +9,7 @@ import { AccountsService } from '../../accounts/service';
 import { log, setQuiet } from '../../log';
 import { NameStore } from '../../model/names';
 import { Office } from '../../model/office';
+import { PermissionRegistry } from '../../permissions/registry';
 import { FakeOpenCode } from '../../test/opencode-fake';
 import { OpenCodeSource, type OpenCodeTiming } from './source';
 
@@ -37,9 +38,9 @@ async function until(cond: () => boolean, label: string, ms = 3_000): Promise<vo
 
 function harness(opts: { password?: string; configPassword?: string; timing?: Partial<OpenCodeTiming> } = {}) {
   const fake = new FakeOpenCode({ password: opts.password });
-  const home = mkdtempSync(join(tmpdir(), 'habblaud-oc-test-'));
+  const home = mkdtempSync(join(tmpdir(), 'fx-intelligence-oc-test-'));
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
-  const late: { office?: Office } = {};
+  const late: { office?: Office; permissions?: PermissionRegistry } = {};
   const accounts = new AccountsService({ dirs: [], home, env: {}, onChange: () => late.office?.markDirty() });
   // Relógio do escritório: o teste avança `clock.offset` para passar as graças (o tempo real continua correndo).
   const clock = { offset: 0 };
@@ -50,6 +51,7 @@ function harness(opts: { password?: string; configPassword?: string; timing?: Pa
     now: () => Date.now() + clock.offset,
     accounts: (s) => accounts.list(s),
     sources: () => [],
+    permissions: () => late.permissions?.snapshot() ?? new Map(),
     accountName: (id) => accounts.find(id)?.detected.name,
   });
   late.office = office;
@@ -71,6 +73,10 @@ function harness(opts: { password?: string; configPassword?: string; timing?: Pa
     notices,
     agents,
     agent: (id: string) => agents().find((a) => a.id === id),
+    setPermissions: (registry: PermissionRegistry | undefined) => {
+      late.permissions = registry;
+      office.markDirty();
+    },
     get source(): OpenCodeSource {
       if (!source) throw new Error('fonte ainda não iniciada');
       return source;
@@ -82,6 +88,7 @@ function harness(opts: { password?: string; configPassword?: string; timing?: Pa
         accounts,
         office,
         config: { url: fake.url, ...((opts.configPassword ?? opts.password) !== undefined ? { password: opts.configPassword ?? opts.password } : {}) },
+        permissions: () => late.permissions,
         timing: { ...SERVER_DEFAULTS, ...opts.timing },
       });
       await source.start();
@@ -91,7 +98,7 @@ function harness(opts: { password?: string; configPassword?: string; timing?: Pa
 }
 
 describe('boot', () => {
-  it('sessão rodando vira principal na sala da pasta, com título; recente parada fica ociosa; antiga fica de fora', async () => {
+  it('boot: só sessões trabalhando entram na cena; as paradas ficam fora até serem chamadas', async () => {
     const h = harness();
     const now = Date.now();
     h.fake.sessions.set('ses_alfa', { id: 'ses_alfa', directory: '/projetos/alfa', title: 'Refatorar parser', created: now - 300_000, updated: now - 60_000 });
@@ -107,11 +114,35 @@ describe('boot', () => {
     expect(end).toHaveBeenCalledTimes(1);
     expect(h.office.isBooting()).toBe(false);
     expect(h.agent(AGENT)).toMatchObject({ kind: 'main', provider: 'opencode', status: 'working', title: 'Refatorar parser', roomId: '/projetos/alfa' });
-    expect(h.agent('opencode:ses_beta')).toMatchObject({ kind: 'main', status: 'idle' });
+    // Sessões antigas/paradas não ocupam a cena nem a lista de agentes.
+    expect(h.agent('opencode:ses_beta')).toBeUndefined();
     expect(h.agent('opencode:ses_velha')).toBeUndefined();
-    expect(h.source.sources()).toEqual([expect.objectContaining({ label: 'opencode', provider: 'opencode', ok: true, sessions: 2 })]);
+    expect(h.source.sources()).toEqual([expect.objectContaining({ label: 'opencode', provider: 'opencode', ok: true, sessions: 1 })]);
     expect(h.notices).toEqual([]);
     expect(h.fake.nonGetRequests()).toEqual([]);
+
+    // Uma sessão parada, quando chamada para trabalhar, volta a entrar e aparece trabalhando.
+    h.fake.emit('session.execution.started', { sessionID: 'ses_beta' });
+    await until(() => h.agent('opencode:ses_beta')?.status === 'working', 'sessão chamada entra');
+    expect(h.agent('opencode:ses_beta')).toMatchObject({ kind: 'main', provider: 'opencode', roomId: '/projetos/beta' });
+  });
+
+  it('sessão isolada da Diretoria (metadata.fx=delegation) não aparece como agente nem nas Conversas', async () => {
+    const h = harness();
+    const now = Date.now();
+    h.fake.sessions.set('ses_agente', { id: 'ses_agente', directory: '/projetos/alfa', title: 'Agente direto', created: now, updated: now });
+    h.fake.active.add('ses_agente');
+    h.fake.sessions.set('ses_delegacao', { id: 'ses_delegacao', directory: '/projetos/alfa', title: 'Diretoria: Agente',
+      metadata: { fx: 'delegation' }, created: now, updated: now });
+    h.fake.active.add('ses_delegacao');
+    await h.start();
+    expect(h.agent('opencode:ses_agente')).toBeTruthy();
+    expect(h.agent('opencode:ses_delegacao')).toBeUndefined();
+    expect(h.source.sources()).toEqual([expect.objectContaining({ sessions: 1 })]);
+    h.fake.emit('session.execution.started', { sessionID: 'ses_delegacao' });
+    h.fake.emit('session.created', { sessionID: 'ses_delegacao', title: 'Diretoria: Agente', metadata: { fx: 'delegation' } }, { directory: '/projetos/alfa' });
+    await sleep(60);
+    expect(h.agent('opencode:ses_delegacao')).toBeUndefined();
   });
 
   it('com a senha certa conecta; a senha vai no basic auth do usuário opencode', async () => {
@@ -134,7 +165,7 @@ describe('boot', () => {
 });
 
 describe('ao vivo (SSE)', () => {
-  it('a sessão entra, roda (ferramenta e texto viram atividade) e para; apagada, sai', async () => {
+  it('a sessão entra quando trabalha, roda (ferramenta e texto viram atividade) e sai da cena ao parar', async () => {
     const h = harness();
     await h.start();
     await until(() => h.fake.streamCount > 0 && h.source.sources()[0]?.ok === true, 'conexão de eventos');
@@ -142,11 +173,12 @@ describe('ao vivo (SSE)', () => {
     const key = `opencode:${id}`;
 
     h.fake.emit('session.created', { sessionID: id, title: 'Nova tarefa' }, { directory: '/projetos/gama' });
-    await until(() => h.agent(key) !== undefined, 'agente entrar');
-    expect(h.agent(key)).toMatchObject({ kind: 'main', status: 'idle', roomId: '/projetos/gama' });
+    await sleep(30);
+    expect(h.agent(key)).toBeUndefined();
 
     h.fake.emit('session.execution.started', { sessionID: id });
     await until(() => h.agent(key)?.status === 'working', 'status working');
+    expect(h.agent(key)).toMatchObject({ kind: 'main', roomId: '/projetos/gama' });
 
     h.fake.emit('session.tool.input.started', { sessionID: id, id: 'call_1', name: 'shell' });
     h.fake.emit('session.tool.called', { sessionID: id, id: 'call_1', input: { command: 'ls -1A' } });
@@ -157,8 +189,14 @@ describe('ao vivo (SSE)', () => {
     await until(() => h.agent(key)?.activity?.kind === 'respond', 'texto da resposta');
 
     h.fake.emit('session.execution.succeeded', { sessionID: id });
-    await until(() => h.agent(key)?.status === 'idle', 'status idle');
+    await until(() => h.agent(key)?.status === 'offline', 'sai da cena ao parar');
     expect(h.notices.some((n) => n.agentId === key && n.text.includes('concluiu'))).toBe(true);
+    // A sessão continua existindo no OpenCode; voltar a trabalhar a traz de volta.
+    h.clock.offset += 30_000;
+    h.office.tick();
+    expect(h.agent(key)).toBeUndefined();
+    h.fake.emit('session.execution.started', { sessionID: id });
+    await until(() => h.agent(key)?.status === 'working', 'volta ao ser chamada');
 
     h.fake.emit('session.deleted', { sessionID: id });
     await until(() => h.agent(key)?.status === 'offline', 'sessão apagada sai');
@@ -237,7 +275,7 @@ describe('ao vivo (SSE)', () => {
     h.fake.emit('session.execution.succeeded', { sessionID: 'ses_trabalho' });
     await until(() => h.agent('opencode:ses_trabalho')?.status === 'done', 'subagente entregou');
 
-    // O dono sai dentro da graça de entrega. A sessão segue recente, então a varredura tenta entrar como principal.
+    // O dono sai dentro da graça de entrega. A sessão está parada, então não volta como principal.
     h.office.closeMain('claude-principal-2');
     h.fake.emit('session.text.ended', { sessionID: 'ses_trabalho' });
     await sleep(60);
@@ -246,9 +284,10 @@ describe('ao vivo (SSE)', () => {
     h.office.tick();
     expect(h.agent('opencode:ses_trabalho')).toBeUndefined();
 
-    h.fake.emit('session.text.ended', { sessionID: 'ses_trabalho' });
+    // Chamada para trabalhar de novo, a sessão volta como principal.
+    h.fake.emit('session.execution.started', { sessionID: 'ses_trabalho' });
     await until(() => h.agent('opencode:ses_trabalho')?.kind === 'main', 'sessão voltou como principal');
-    expect(h.agent('opencode:ses_trabalho')).toMatchObject({ kind: 'main', provider: 'opencode', roomId: '/projetos/gama' });
+    expect(h.agent('opencode:ses_trabalho')).toMatchObject({ kind: 'main', provider: 'opencode', status: 'working', roomId: '/projetos/gama' });
     expect(h.fake.nonGetRequests()).toEqual([]);
   });
 
@@ -308,12 +347,112 @@ describe('conexão', () => {
     expect(h.fake.nonGetRequests()).toEqual([]);
   });
 
-  it('sessão parada há mais que recentMs sai na varredura', async () => {
+  it('sessão parada não fica na cena; a varredura não a remove do OpenCode e ela volta ao trabalhar', async () => {
     const h = harness({ timing: { recentMs: 300, sweepMs: 50 } });
     const now = Date.now();
     h.fake.sessions.set('ses_alfa', { id: 'ses_alfa', directory: '/projetos/alfa', created: now, updated: now });
     await h.start();
-    expect(h.agent(AGENT)?.status).toBe('idle');
-    await until(() => h.agent(AGENT)?.status === 'offline', 'sessão ociosa sai', 3_000);
+    expect(h.agent(AGENT)).toBeUndefined();
+    // Várias varreduras: continua fora da cena.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(h.agent(AGENT)).toBeUndefined();
+    h.fake.emit('session.execution.started', { sessionID: 'ses_alfa' });
+    await until(() => h.agent(AGENT)?.status === 'working', 'entra ao trabalhar');
+    expect(h.fake.nonGetRequests()).toEqual([]);
+  });
+});
+
+describe('shells, permissões e GitHub do OpenCode', () => {
+  it('shell em segundo plano após o turno vira status shell; ao terminar, registra ShellDone e sai da cena', async () => {
+    const h = harness();
+    const now = Date.now();
+    h.fake.sessions.set('ses_sh', { id: 'ses_sh', directory: '/projetos/sh', created: now, updated: now });
+    h.fake.active.add('ses_sh');
+    await h.start();
+    const key = 'opencode:ses_sh';
+    await until(() => h.agent(key)?.status === 'working', 'sessão na cena');
+
+    h.fake.emit('session.tool.input.started', { sessionID: 'ses_sh', id: 'call_bg', name: 'shell' });
+    h.fake.emit('session.tool.called', { sessionID: 'ses_sh', id: 'call_bg', input: { command: 'npm run dev' } });
+    h.fake.emit('shell.created', {
+      info: { id: 'sh_1', status: 'running', command: 'npm run dev', cwd: '/projetos/sh', metadata: { sessionID: 'ses_sh', callID: 'call_bg' } },
+    });
+    await until(() => h.agent(key)?.shells?.length === 1, 'shell listado');
+    expect(h.agent(key)?.status).toBe('working');
+
+    // O turno acaba com o shell rodando: fica esperando o shell.
+    h.fake.emit('session.execution.succeeded', { sessionID: 'ses_sh' });
+    await until(() => h.agent(key)?.status === 'shell', 'status shell');
+    expect(h.agent(key)?.shells?.[0]).toMatchObject({ id: 'sh_1', command: 'npm run dev', background: true, kind: 'shell' });
+
+    h.fake.emit('shell.exited', { id: 'sh_1', exit: 0, status: 'exited' });
+    await until(() => h.agent(key)?.status === 'offline', 'sai depois do shell');
+    expect(h.notices.some((n) => n.agentId === key && n.text.includes('shell terminou'))).toBe(true);
+  });
+
+  it('pedido de permissão do OpenCode vira cartão no escritório e a decisão é enviada ao OpenCode', async () => {
+    const h = harness();
+    const registry = new PermissionRegistry({ office: h.office, viewers: () => 1 });
+    h.setPermissions(registry);
+    const now = Date.now();
+    h.fake.sessions.set('ses_perm', { id: 'ses_perm', directory: '/projetos/perm', created: now, updated: now });
+    h.fake.active.add('ses_perm');
+    await h.start();
+    const key = 'opencode:ses_perm';
+    await until(() => h.agent(key)?.status === 'working', 'sessão na cena');
+
+    h.fake.emit('permission.asked', {
+      sessionID: 'ses_perm',
+      id: 'per_1',
+      action: 'bash',
+      resources: ['npm test'],
+      save: ['npm test'],
+      source: [{ type: 'tool', messageID: 'm1', id: 'call_1' }],
+    });
+    await until(() => !!h.agent(key)?.permission, 'cartão de permissão');
+    const perm = h.agent(key)!.permission!;
+    expect(h.agent(key)?.status).toBe('waiting');
+    expect(perm.provider).toBe('opencode');
+    expect(perm.title).toContain('Bash');
+    expect(perm.title).toContain('npm test');
+    expect(registry.detail(perm.id)?.input).toBe('npm test');
+
+    await registry.decide(perm.id, { behavior: 'allow' });
+    expect(h.fake.permissionReplies).toEqual([{ sessionId: 'ses_perm', requestId: 'per_1', body: { reply: 'once' } }]);
+    h.fake.emit('permission.replied', { sessionID: 'ses_perm', requestID: 'per_1', reply: 'once' });
+    await until(() => h.agent(key)?.status === 'working' && !h.agent(key)?.permission, 'volta a trabalhar');
+  });
+
+  it('git push e gh pr create no OpenCode viram aviso/feed e efeito na sala', async () => {
+    const h = harness();
+    const now = Date.now();
+    h.fake.sessions.set('ses_gh', { id: 'ses_gh', directory: '/projetos/gh', created: now, updated: now });
+    h.fake.active.add('ses_gh');
+    await h.start();
+    const key = 'opencode:ses_gh';
+    await until(() => h.agent(key)?.status === 'working', 'sessão na cena');
+
+    h.fake.emit('session.tool.input.started', { sessionID: 'ses_gh', id: 'call_gh', name: 'shell' });
+    h.fake.emit('session.tool.called', { sessionID: 'ses_gh', id: 'call_gh', input: { command: 'gh pr create --fill' } });
+    h.fake.emit('session.tool.success', {
+      sessionID: 'ses_gh',
+      id: 'call_gh',
+      content: [{ type: 'text', text: 'https://github.com/dono/repo/pull/12\n' }],
+      metadata: { status: 'completed', exit: 0 },
+    });
+    const noticeSeen = (text: string): boolean => {
+      h.agent(key);
+      return h.notices.some((n) => n.text.includes(text));
+    };
+    await until(() => noticeSeen('abriu o PR #12'), 'aviso de PR');
+    h.fake.emit('session.tool.input.started', { sessionID: 'ses_gh', id: 'call_push', name: 'shell' });
+    h.fake.emit('session.tool.called', { sessionID: 'ses_gh', id: 'call_push', input: { command: 'git push origin main' } });
+    h.fake.emit('session.tool.success', {
+      sessionID: 'ses_gh',
+      id: 'call_push',
+      content: [{ type: 'text', text: 'To github.com:dono/repo.git\n   abc1234..def5678  main -> main\n' }],
+      metadata: { status: 'completed', exit: 0 },
+    });
+    await until(() => noticeSeen('enviou commits para main'), 'aviso de push');
   });
 });

@@ -63,6 +63,8 @@ export interface WatcherOptions {
   platform?: NodeJS.Platform;
   /** Desliga o fs.watch (testes). */
   watch?: boolean;
+  /** Sessões internas (ex.: executor do diretor) que não entram no escritório. */
+  ignoreSession?: (sessionId: string) => boolean;
 }
 
 /**
@@ -290,10 +292,11 @@ export class ClaudeWatcher implements AgentSource {
         this.watchDir(join(acc.dir, 'sessions'));
       }
       const res = reader.poll();
-      const info: SourceInfo = { label: acc.id, path: acc.detected.configDir, sessions: res.entries.length, ok: res.ok };
+      const entries = this.opts.ignoreSession ? res.entries.filter((entry) => !this.opts.ignoreSession!(entry.sessionId)) : res.entries;
+      const info: SourceInfo = { label: acc.id, path: acc.detected.configDir, sessions: entries.length, ok: res.ok };
       if (res.error) info.error = res.error;
       this.sourceInfo.set(acc.dir, info);
-      for (const entry of res.entries) {
+      for (const entry of entries) {
         const key = `${acc.id}:${entry.pid}`;
         seen.add(key);
         try {

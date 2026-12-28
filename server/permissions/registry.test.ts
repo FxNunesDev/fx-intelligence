@@ -146,7 +146,7 @@ describe('PermissionRegistry: registro', () => {
     expect(registry.detail(q)!.plain).toBeUndefined();
   });
 
-  it('refino (HABBLAUD_EXPLICAR=claude): troca só o texto quando chega, se o pedido ainda está em aberto', async () => {
+  it('refino (FX_EXPLICAR=claude): troca só o texto quando chega, se o pedido ainda está em aberto', async () => {
     let resolveIt: (s: string | undefined) => void = () => {};
     const refine = () => new Promise<string | undefined>((r) => (resolveIt = r));
     let now = 1_000_000;
@@ -229,7 +229,7 @@ describe('PermissionRegistry: decisões e esperas do hook', () => {
     expect(a.status).toBe('working');
     expect(registry.wait(id, 10)).toBeUndefined();
     expect(registry.decide(id, { behavior: 'deny' })).toBe('not-found');
-    expect(office.detail(MAIN)!.history.map((h) => h.text)).toContain('Aprovado no Habblaud (sempre permitir)');
+    expect(office.detail(MAIN)!.history.map((h) => h.text)).toContain('Aprovado no FX Intelligence (sempre permitir)');
   });
 
   it('recusa com motivo e interrupção; decisão sem ninguém esperando fica guardada para a próxima espera', async () => {
@@ -304,7 +304,7 @@ describe('PermissionRegistry: perguntas (AskUserQuestion)', () => {
     const a = snapAgent(office, MAIN)!;
     expect(a.permission).toBeUndefined();
     expect(a.status).toBe('working');
-    const act = office.detail(MAIN)!.history.find((h) => h.text === 'Respondido no Habblaud')!;
+    const act = office.detail(MAIN)!.history.find((h) => h.text === 'Respondido no FX Intelligence')!;
     expect(act).toMatchObject({ icon: '💬', kind: 'other' });
     expect(act.detail).toBe('Banco: SQLite · Testes: Unidade, E2E, “lint”');
     expect(registry.decide(id, d)).toBe('not-found');
@@ -634,7 +634,7 @@ describe('PermissionRegistry: registro com ninguém a ver e resposta que pode ch
     expect(registry.size).toBe(0);
   });
 
-  it('o padrão do hook são 300 s: sem HABBLAUD_PERMISSION_TIMEOUT, é esse o tempo que você tem', async () => {
+  it('o padrão do hook são 300 s: sem FX_PERMISSION_TIMEOUT, é esse o tempo que você tem', async () => {
     const { registry, clock } = setup({ viewers: 0, answerLater: true, orphanMs: 60 * 60_000 });
     // Sem `timeout_ms` no corpo, o servidor usa DEFAULT_TIMEOUT_MS, que é o mesmo padrão do hook (o `hookInput`
     // desta bateria manda 60 s de propósito, para os outros testes não terem de avançar tanto).

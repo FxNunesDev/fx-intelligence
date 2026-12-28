@@ -46,6 +46,7 @@ function gitFiles(root: string): string[] | undefined {
       timeout: 5_000,
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     });
     return out.toString('utf8').split('\0').filter(Boolean);
   } catch {

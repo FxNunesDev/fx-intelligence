@@ -44,6 +44,19 @@ function segments(path: string): string[] {
 }
 
 /**
+ * Nome curto e legível para um segmento de pasta. Pasta de sessão exportada do ChatGPT/Codex
+ * ("referenced-chatgpt-conversation-...") vira "Codex"; nomes longos são cortados em limite de palavra.
+ */
+function cleanRoomSegment(seg: string): string {
+  const clean = seg.trim();
+  if (/^referenced[-_ ]?chatgpt[-_ ]?conversation/i.test(clean)) return 'Codex';
+  if (clean.length <= 34) return clean;
+  const cut = clean.slice(0, 32);
+  const at = Math.max(cut.lastIndexOf('-'), cut.lastIndexOf('_'), cut.lastIndexOf(' '));
+  return `${(at >= 12 ? cut.slice(0, at) : cut).replace(/[-_]+$/, '')}…`;
+}
+
+/**
  * Nome de cada sala: o basename do caminho; salas com o mesmo basename ganham o(s) diretório(s)
  * pai até ficarem distintas (ex.: "applications/app" e "outro/app").
  */
@@ -52,7 +65,10 @@ export function roomDisplayNames(rooms: ReadonlyMap<string, string>): Map<string
   const depth = new Map([...rooms.keys()].map((id) => [id, 1]));
   const nameOf = (id: string) => {
     const s = segs.get(id)!;
-    return s.length ? s.slice(-depth.get(id)!).join('/') : rooms.get(id) || '/';
+    if (!s.length) return rooms.get(id) || '/';
+    const parts = s.slice(-depth.get(id)!);
+    parts[parts.length - 1] = cleanRoomSegment(parts[parts.length - 1]);
+    return parts.join('/');
   };
   for (let guard = 0; guard < 16; guard++) {
     const groups = new Map<string, string[]>();

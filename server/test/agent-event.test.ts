@@ -13,7 +13,7 @@ describe('agent-event: parseArgs', () => {
   });
 
   it('opções com espaço ou com =, input em JSON e a porta do ambiente', () => {
-    const r = parseArgs(['activity', '--tool=grok', '--session', 'abc', '--kind', 'read', '--tool-name', 'Read', '--input={"file_path":"a.ts"}', '--text', 'Lendo'], { HABBLAUD_PORT: '5000' }, CWD);
+    const r = parseArgs(['activity', '--tool=grok', '--session', 'abc', '--kind', 'read', '--tool-name', 'Read', '--input={"file_path":"a.ts"}', '--text', 'Lendo'], { FX_PORT: '5000' }, CWD);
     expect(r.port).toBe(5000);
     expect(r.body).toMatchObject({ session: 'abc', kind: 'read', toolName: 'Read', input: { file_path: 'a.ts' }, text: 'Lendo' });
   });
@@ -49,7 +49,7 @@ describe('agent-event: send', () => {
     expect(JSON.parse(String(calls[0].init.body))).toEqual(body);
   });
 
-  it('Habblaud fora do ar: avisa e sai com 0 (o hook nunca quebra a ferramenta)', async () => {
+  it('FX Intelligence fora do ar: avisa e sai com 0 (o hook nunca quebra a ferramenta)', async () => {
     const errs: string[] = [];
     const code = await send(body, 4747, (m: string) => errs.push(m), async () => {
       throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });

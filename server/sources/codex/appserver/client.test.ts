@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 function make(fake: FakeAppServer) {
-  const client = new CodexAppServerClient({ input: fake.toClient, output: fake.fromClient, clientName: 'habblaud', version: '9.9.9' });
+  const client = new CodexAppServerClient({ input: fake.toClient, output: fake.fromClient, clientName: 'fx-intelligence', version: '9.9.9' });
   clients.push(client);
   const ev = { approvals: [] as ApprovalRequest[], resolved: [] as unknown[], started: [] as string[], threadClosed: [] as string[], closes: [] as string[] };
   client.on('approval', (a: ApprovalRequest) => ev.approvals.push(a));
@@ -103,7 +103,7 @@ describe('CodexAppServerClient: conexão', () => {
     await until(() => fake.received.length === 2);
     expect(client.start()).toBe(started);
     expect(fake.received[0]).toMatchObject({ method: 'initialize' });
-    expect(fake.received[0].params).toEqual({ clientInfo: { name: 'habblaud', version: '9.9.9' }, capabilities: { optOutNotificationMethods: [...OPT_OUT_NOTIFICATIONS] } });
+    expect(fake.received[0].params).toEqual({ clientInfo: { name: 'fx-intelligence', version: '9.9.9' }, capabilities: { optOutNotificationMethods: [...OPT_OUT_NOTIFICATIONS] } });
     expect(fake.received[1]).toEqual({ method: 'initialized' });
   });
 
@@ -184,7 +184,7 @@ describe('CodexAppServerClient: conexão', () => {
     b.client.close();
     b.client.close();
     await until(() => b.fake.clientClosed);
-    expect(b.ev.closes).toEqual(['fechada pelo Habblaud']);
+    expect(b.ev.closes).toEqual(['fechada pelo FX Intelligence']);
   });
 
   it('ouvinte que lança ao tratar uma mensagem: a conexão fecha com o motivo', async () => {
@@ -225,7 +225,7 @@ describe('CodexAppServerClient: threads', () => {
     const mute = client.ping().catch((e: Error) => e.message);
     await until(() => fake.calls('thread/loaded/list').length === 3);
     client.close();
-    await expect(mute).resolves.toBe('conexão encerrada: fechada pelo Habblaud');
+    await expect(mute).resolves.toBe('conexão encerrada: fechada pelo FX Intelligence');
     await expect(client.ping()).rejects.toThrow(/sem conexão com o app-server/);
   });
 

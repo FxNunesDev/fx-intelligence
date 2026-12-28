@@ -38,7 +38,7 @@ afterEach(async () => {
   close = undefined;
 });
 
-/** POST com JSON e cabeçalhos livres; devolve também a prova do servidor (x-habblaud-proof) da resposta. */
+/** POST com JSON e cabeçalhos livres; devolve também a prova do servidor (x-fx-intelligence-proof) da resposta. */
 function post(base: string, path: string, headers: Record<string, string>, body: unknown = { event: EVENT }): Promise<{ status: number; json: unknown; proof?: string }> {
   const u = new URL(base);
   const data = JSON.stringify(body);
@@ -81,7 +81,7 @@ async function serve(
     codexHookKey: opts.codexHookKey,
     permissions: opts.permissions,
   });
-  const guard = createRequestGuard({ allowedHosts: new Set(['habblaud.lan']) });
+  const guard = createRequestGuard({ allowedHosts: new Set(['fx-intelligence.lan']) });
   const server = http.createServer((req, res) => {
     // O servidor escuta no 127.0.0.1; o cabeçalho de teste troca o endereço de quem conecta. Vale a cada requisição,
     // porque o keep-alive reaproveita o socket.
@@ -135,7 +135,7 @@ describe('POST /api/codex/events', () => {
   it('Host que não é local: 403; GET: 405; sem JSON: 415; corpo inválido: 400; acima de 256 KB: 413', async () => {
     const calls: unknown[] = [];
     const { base } = await serve({ applyHookEvent: (_a, e) => (calls.push(e), true) });
-    for (const host of ['habblaud.lan:4747', '192.168.0.10:4747']) {
+    for (const host of ['fx-intelligence.lan:4747', '192.168.0.10:4747']) {
       const r = await request(base, '/api/codex/events', { method: 'POST', headers: { Host: host }, body: { event: EVENT } });
       expect(r.status, host).toBe(403);
     }
@@ -171,7 +171,7 @@ describe('POST /api/codex/events: chave local do hook (no Docker, tudo chega pel
       expect((await post(base, PATH, { [REMOTE]: GATEWAY, ...headers })).status, JSON.stringify(headers)).toBe(403);
     }
     expect(calls).toHaveLength(0);
-    // As recusas não queimaram o nonce: a prova certa passa, e a resposta prova que é o Habblaud (papel "server").
+    // As recusas não queimaram o nonce: a prova certa passa, e a resposta prova que é o FX Intelligence (papel "server").
     const r = await post(base, PATH, { [REMOTE]: GATEWAY, ...signed(n) });
     expect(r).toMatchObject({ status: 200, json: { ok: true }, proof: keyProof(KEY, 'server', n) });
     expect(calls).toEqual([EVENT]);
