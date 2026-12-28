@@ -551,3 +551,39 @@ it('registra relato/documentação em delegação já concluída sem reabrir o e
   const reloaded = new DirectorStore(file).get(id)?.delegations[0];
   expect(reloaded).toMatchObject({ status: 'done', report: 'Relato final', docRecorded: true });
 });
+
+it('guarda a espera do agente ocupado na proposta e limpa ao iniciar o envio', async () => {
+  const file = await makeFile();
+  const store = new DirectorStore(file);
+  const created = store.create(base);
+  if (!created.ok) throw new Error('diretor indisponível');
+  const id = created.director.id;
+  expect(store.addDelegation(id, { id: 'fila', targetKind: 'fx', targetKey: 'fx:srv:task', targetName: 'João',
+    project: 'C:\\LojaApp', projectName: 'LojaApp', instruction: 'Revisar', auto: false, mode: 'build' }).ok).toBe(true);
+  const waiting = store.updateDelegation(id, 'fila', {
+    status: 'proposed', auto: true, waitingFor: 'João está em execução. O pedido ficou na fila.', error: '',
+  });
+  expect(waiting?.delegations.find((item) => item.id === 'fila')).toMatchObject({
+    status: 'proposed', auto: true, waitingFor: 'João está em execução. O pedido ficou na fila.',
+  });
+  expect(new DirectorStore(file).get(id)?.delegations.find((item) => item.id === 'fila')?.waitingFor).toBe('João está em execução. O pedido ficou na fila.');
+  const dispatched = store.updateDelegation(id, 'fila', { status: 'dispatching', manualDispatch: true });
+  expect(dispatched?.delegations.find((item) => item.id === 'fila')?.waitingFor).toBeUndefined();
+});
+
+it('permite reparar falha incorreta para concluída apenas com allowRepair', async () => {
+  const store = new DirectorStore(await makeFile());
+  const created = store.create(base);
+  if (!created.ok) throw new Error('diretor indisponível');
+  const id = created.director.id;
+  expect(store.addDelegation(id, { id: 'rep', targetKind: 'fx', targetKey: 'fx:srv:t', targetName: 'João',
+    project: 'C:\\LojaApp', projectName: 'LojaApp', instruction: 'Revisar', auto: true, mode: 'build' }).ok).toBe(true);
+  expect(store.updateDelegation(id, 'rep', { status: 'dispatching' })).toBeDefined();
+  expect(store.updateDelegation(id, 'rep', { status: 'working' })).toBeDefined();
+  expect(store.updateDelegation(id, 'rep', { status: 'failed', error: 'O agente respondeu sem confirmar o resultado (FX_STATUS ausente): FX_STATUS=CONCLUIDO' })).toBeDefined();
+  expect(store.updateDelegation(id, 'rep', { status: 'done', result: 'Resumo: feito' })).toBeUndefined();
+  const repaired = store.updateDelegation(id, 'rep', { status: 'done', result: 'Resumo: feito', error: '', failureKind: '' }, { allowRepair: true });
+  const fixed = repaired?.delegations.find((item) => item.id === 'rep');
+  expect(fixed).toMatchObject({ status: 'done', result: 'Resumo: feito' });
+  expect(fixed?.error).toBeUndefined();
+});

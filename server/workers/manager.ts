@@ -316,6 +316,13 @@ export class WorkerManager {
   }
 
   enqueue(workerId: string, kind: WorkerCommandKind, payload: Record<string, unknown>, timeoutMs = 30_000): Promise<Record<string, unknown>> {
+    // O refresh token OAuth é de uso único: copiar o login de um PC para outro invalida o login de origem.
+    if (kind === 'setup-claude-credentials') {
+      return Promise.resolve({
+        ok: false,
+        error: 'Não copie o login do Claude entre PCs: cada computador precisa rodar "claude auth login" no próprio PC.',
+      });
+    }
     const updateLock = this.updating.get(workerId);
     if (updateLock && updateLock.expiresAt > this.now() && kind !== 'update') return Promise.resolve({ ok: false, error: 'O computador está atualizando o FX Worker.' });
     if (updateLock && updateLock.expiresAt <= this.now()) this.updating.delete(workerId);

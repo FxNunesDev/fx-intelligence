@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  asksAboutProgress, handoffIntent, noDispatch, needsLookup, researchOnly, promisesDispatch, unverifiedLookup, requestTopic, interpretDelegationResult, parseDelegationProposal, resolveHandoffTarget, scopeHandoffAgents, scopeHandoffProjects, withoutNegatedCommands,
+  asksAboutProgress, handoffIntent, noDispatch, needsLookup, researchOnly, promisesDispatch, planModeRefusal, unverifiedLookup, requestTopic, interpretDelegationResult, parseDelegationProposal, resolveHandoffTarget, scopeHandoffAgents, scopeHandoffProjects, withoutNegatedCommands,
   type DirectorHandoffIntent,
 } from '../../shared/director-handoff';
 import { quotaTimeLabel } from '../../shared/engine-quota';
@@ -142,8 +142,14 @@ function describeActiveDelegations(delegations: DirectorDelegation[]): string {
   return 'Situação atual: ' + rows.join('; ') + '. O retorno aparece nesta conversa assim que o agente concluir.';
 }
 
+export type HandoffRunnerResult = { ok: true } | { ok: false; error: string };
+export type HandoffRunnerHandle = (() => void) & {
+  /** Comando do servidor para enviar/retentar uma delegação já registrada (nunca executado pelo cliente). */
+  dispatchNow(directorId: string, delegationId: string): Promise<HandoffRunnerResult>;
+};
+
 /** Processa encaminhamentos recebidos mesmo sem a interface aberta. */
-export function startHandoffRunner(deps: HandoffRunnerDeps) {
+export function startHandoffRunner(deps: HandoffRunnerDeps): HandoffRunnerHandle {
   const running = new Set<string>();
   let stopped = false;
 
@@ -357,11 +363,13 @@ export function startHandoffRunner(deps: HandoffRunnerDeps) {
             if (!reply) throw new Error('Segunda busca sem resposta. Nenhuma operação iniciada.');
             initial = parseDelegationProposal(reply);
           }
-          if (!retriedLookup && (explicitlyForwarded || promisesDispatch(initial.rest) || (lookup && /^(vou|irei) /i.test(initial.rest.trim())))
-            && !noDispatch(request) && !initial.proposal && !initial.invalid && (explicitlyForwarded || roster.length)) {
+          const planBlocked = intent === 'correcao' && !initial.proposal && !initial.invalid && planModeRefusal(initial.rest);
+          if (!retriedLookup && (explicitlyForwarded || promisesDispatch(initial.rest) || planBlocked || (lookup && /^(vou|irei) /i.test(initial.rest.trim())))
+            && !noDispatch(request) && !initial.proposal && !initial.invalid && (explicitlyForwarded || planBlocked || roster.length)) {
             if (!roster.length) throw new Error('Nenhum agente ou projeto disponível neste computador para encaminhamento.');
             reply = (await deps.execute(director, { ...item, text: item.text +
-              '\nO painel precisa do bloco delegacao para enviar ao agente. Escolha o alvo exato e devolva o bloco. Não execute nem afirme que o agente respondeu.' }, context)).trim();
+              '\nO painel precisa do bloco delegacao para enviar ao agente. Escolha o alvo exato e devolva o bloco. Não execute nem afirme que o agente respondeu.'
+              + (planBlocked ? '\nVocê pode delegar mesmo em modo Planejar: o modo Planejar limita apenas as suas próprias edições; o agente executor recebe "modo":"build". Devolva o bloco delegacao com "modo":"build" agora.' : '') }, context)).trim();
             if (!parseDelegationProposal(reply).proposal)
               throw new Error('O diretor não confirmou o encaminhamento a um agente. Nenhuma delegação foi iniciada.');
           }
@@ -451,9 +459,7 @@ export function startHandoffRunner(deps: HandoffRunnerDeps) {
               complexity, status: 'proposed', auto: true, round: 1, mode,
               ...(ancestors.length ? { handoffAncestors: ancestors } : {}),
               ...(target.agentId ? { agentId: target.agentId } : {}),
-              ...(target.sessionId ? { sessionId: target.sessionId, threadId: target.sessionId } : {}),
               ...(target.workerId ? { workerId: target.workerId } : {}),
-              ...(target.taskId ? { taskId: target.taskId } : {}),
               ...(target.modelID ? { modelID: target.modelID } : {}),
               ...(target.providerID ? { providerID: target.providerID } : {}),
               ...(target.engine ? { engine: target.engine } : {}),
@@ -504,7 +510,58 @@ export function startHandoffRunner(deps: HandoffRunnerDeps) {
       })();
     }
   };
+  const targetOf = (director: DirectorRecord, delegation: DirectorDelegation): HandoffTarget | undefined => {
+    const roster = deps.roster?.(director) ?? [];
+    const found = roster.find((entry) => entry.key === delegation.targetKey && entry.targetKind === delegation.targetKind)
+      ?? roster.find((entry) => entry.key === delegation.targetKey);
+    if (found) return found;
+    if (!delegation.project) return undefined;
+    return {
+      key: delegation.targetKey, targetKind: delegation.targetKind, targetName: delegation.targetName,
+      project: delegation.project, projectName: delegation.projectName || delegation.project,
+      ...(delegation.agentId ? { agentId: delegation.agentId } : {}),
+      ...(delegation.sessionId ? { sessionId: delegation.sessionId } : {}),
+      ...(delegation.workerId ? { workerId: delegation.workerId } : {}),
+      ...(delegation.taskId ? { taskId: delegation.taskId } : {}),
+      ...(delegation.engine ? { engine: delegation.engine } : {}),
+      ...(delegation.modelID ? { modelID: delegation.modelID } : {}),
+      ...(delegation.providerID ? { providerID: delegation.providerID } : {}),
+      ...(delegation.mode ? { mode: delegation.mode } : {}),
+    };
+  };
+
+  const dispatchNow = async (directorId: string, delegationId: string): Promise<HandoffRunnerResult> => {
+    const director = deps.directors.get(directorId);
+    const delegation = director?.delegations.find((item) => item.id === delegationId);
+    if (!director || !delegation) return { ok: false, error: 'Delegação não encontrada.' };
+    if (delegation.status !== 'proposed') return { ok: false, error: 'A delegação não está aguardando envio.' };
+    const target = targetOf(director, delegation);
+    if (!target) return { ok: false, error: 'Agente de destino não está mais disponível.' };
+    const blocked = target.availability?.kind !== 'quota' && target.availability?.reason
+      ? target.availability.reason
+      : ['working', 'waiting', 'starting', 'shell'].includes(target.status ?? '')
+        ? 'O agente de destino está ocupado neste momento.' : undefined;
+    if (blocked) return { ok: false, error: blocked };
+    if (target.availability?.kind === 'quota' && target.availability.until) {
+      const resumeAt = target.availability.until + QUOTA_MARGIN_MS;
+      if (!deps.directors.updateDelegation(director.id, delegation.id, {
+        status: 'queued', resumeAt, queueReason: target.availability.reason, queueAttempts: 1, error: '',
+      })) return { ok: false, error: 'Não foi possível guardar o pedido na fila.' };
+      return { ok: true };
+    }
+    const sent = deps.directors.updateDelegation(director.id, delegation.id, {
+      status: 'dispatching', startedAt: Date.now(), error: '', waitingFor: '',
+    }, { forwardAuditHandled: true });
+    if (!sent) return { ok: false, error: 'Destino já reservado ou delegação em andamento.' };
+    void launch(director, target, {
+      delegationId: delegation.id, trace: delegation.trace || delegation.id, instruction: delegation.instruction,
+      request: delegation.originalRequest ?? '', mode: delegation.mode === 'plan' ? 'plan' : 'build',
+    }).catch((error) => deps.warn('Falha ao despachar delegação manual: ' + (error instanceof Error ? error.message : String(error))));
+    return { ok: true };
+  };
+
   const timer = setInterval(tick, 2000);
   timer.unref();
-  return () => { stopped = true; clearInterval(timer); };
+  const stop = () => { stopped = true; clearInterval(timer); };
+  return Object.assign(stop, { dispatchNow });
 }

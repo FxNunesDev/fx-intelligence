@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   answersSince, asksAboutProgress, buildHandoffPrompt, findDirectorHandoff, handoffIntent, interpretDelegationResult,
-  parseDelegationProposal, resolveHandoffTarget, scopeHandoffAgents, scopeHandoffProjects, withoutNegatedCommands,
+  parseDelegationProposal, planModeRefusal, resolveHandoffTarget, scopeHandoffAgents, scopeHandoffProjects, subagentPolicy, withoutNegatedCommands,
 } from './director-handoff';
 
 const directors = [
@@ -157,6 +157,12 @@ describe('contrato de handoff consulta x correção', () => {
       .toMatchObject({ ok: true, text: 'Conferência realizada.\n\n\nResumo: feito' });
     expect(interpretDelegationResult('FX_STATUS=OK\nResumo: feito\nFX_STATUS=ERRO', true).ok).toBe(false);
     expect(interpretDelegationResult('FX_STATUS=OK\nResumo: feito', true)).toMatchObject({ ok: true, text: 'Resumo: feito' });
+    const concluded = interpretDelegationResult('**Modelo usado:** DeepSeek\n\nFX_STATUS=CONCLUIDO\n\n**Resumo:** feito', true);
+    expect(concluded.ok).toBe(true);
+    expect(concluded.text).toContain('**Resumo:** feito');
+    expect(concluded.text).not.toContain('FX_STATUS');
+    expect(interpretDelegationResult('FX_STATUS=CONCLUÍDO\nResumo: feito', true).ok).toBe(true);
+    expect(interpretDelegationResult('FX_STATUS=SUCESSO\nResumo: feito', true).ok).toBe(true);
     expect(interpretDelegationResult('FX_STATUS=ERRO\nResumo: sem permissão', true)).toMatchObject({ ok: false });
     expect(interpretDelegationResult('Resumo: não consegui acessar', true)).toMatchObject({ ok: false });
     expect(interpretDelegationResult('Resumo: feito sem status', true)).toMatchObject({ ok: false });
@@ -178,5 +184,18 @@ describe('status do retorno na mesma linha do texto', () => {
     expect(interpretDelegationResult('Vou responder com FX_STATUS=OK no fim.', true).ok).toBe(false);
     expect(interpretDelegationResult('FX_STATUS=OK', true).ok).toBe(false);
     expect(interpretDelegationResult('FX_STATUS=OKAY pronto', true).ok).toBe(false);
+  });
+});
+
+describe('recusa por modo Planejar e subagentes', () => {
+  it('reconhece a recusa do diretor em delegar por estar em modo Planejar', () => {
+    expect(planModeRefusal('**Ainda não enviei.** Esta conversa está em modo de planejamento, e delegar a implementação mudaria o sistema. Para sair: tire esta sessão do modo "Planejar".')).toBe(true);
+    expect(planModeRefusal('Não enviei porque estou no modo de planejamento.')).toBe(true);
+    expect(planModeRefusal('Encaminhei ao João e ele está executando.')).toBe(false);
+  });
+  it('só autoriza subagentes quando o CEO pediu explicitamente', () => {
+    expect(subagentPolicy('Implementar usando opencode deepseek pago e 3 subagentes pra agilizar o trabalho')).toContain('até 3');
+    expect(subagentPolicy('Implementar usando deepseek pago')).toContain('não crie subagentes');
+    expect(subagentPolicy('Implementar com 3 subagentes, mas não crie subagentes')).toContain('não crie subagentes');
   });
 });

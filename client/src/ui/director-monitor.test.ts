@@ -73,6 +73,10 @@ it('separa confirmação de resposta, falha declarada e silêncio', async () => 
   expect(delegationReturnedError('FX_STATUS=OK\nResumo: concluído')).toBe(false);
   expect(delegationReturnedError('Resumo: acesso negado')).toBe(false);
   expect(delegationOutcome('FX_STATUS=OK\r\nResumo: prova lida', true)).toEqual({ ok: true, text: 'Resumo: prova lida' });
+  const concluded = delegationOutcome('**Modelo usado:** DeepSeek\n\nFX_STATUS=CONCLUIDO\n\n**Resumo:** prova lida', true);
+  expect(concluded.ok).toBe(true);
+  expect(concluded.text).toContain('**Resumo:** prova lida');
+  expect(concluded.text).not.toContain('FX_STATUS');
   for (const result of ['', 'FX_STATUS=OK', 'FX_STATUS=ERRO\nResumo: acesso negado', 'Resumo: em andamento', 'FX_STATUS=OK\nResumo: Não foi possível ler prova.txt']) {
     expect(delegationOutcome(result, true).ok).toBe(false);
   }
@@ -158,13 +162,15 @@ it('falha explícita antes do aceite vira failed usando failureKind do Worker', 
   expect(finishDelegation).toHaveBeenCalledWith('d', 'dlg', '', 'Sem permissão na pasta.', 'permission');
 });
 
-it('recarga não redispara dispatching: acompanha local-codex/fx e devolve local-opencode como envio incerto', async () => {
+it('monitor do cliente não acompanha nem despacha delegações: estado é do servidor', async () => {
   const now = Date.now();
   const watchLocalCodex = vi.fn();
   const watchWorker = vi.fn();
   const watchUncertainWorker = vi.fn();
   const patchDelegation = vi.fn(async () => undefined);
   const dispatchDelegation = vi.fn();
+  const reportAgentResponses = vi.fn();
+  const resumePendingReports = vi.fn();
   const panel = Object.assign(Object.create(DirectorsPanel.prototype), {
     directors: [{
       id: 'd',
@@ -173,20 +179,24 @@ it('recarga não redispara dispatching: acompanha local-codex/fx e devolve local
         { id: 'fxtask', status: 'dispatching', targetKind: 'fx', targetKey: 'fx:a', workerId: 'w', taskId: 'task-1', instruction: 'x', startedAt: now, createdAt: now },
         { id: 'fxunc', status: 'dispatching', targetKind: 'fx', targetKey: 'fx:b', workerId: 'w2', instruction: 'x', startedAt: now, createdAt: now },
         { id: 'local', status: 'dispatching', targetKind: 'local-opencode', targetKey: 'local:ag', sessionId: 's1', instruction: 'x', startedAt: now, createdAt: now },
+        { id: 'auto', status: 'proposed', targetKind: 'local-opencode', targetKey: 'local:ag', auto: true, mode: 'build', instruction: 'x', startedAt: now, createdAt: now },
       ],
     }],
-    dispatching: new Set(), monitoring: new Set(), reportAgentResponses: vi.fn(), dispatchDelegation,
+    dispatching: new Set(), monitoring: new Set(), reportAgentResponses, resumePendingReports, dispatchDelegation,
     finishDelegation: vi.fn(), patchDelegation, watchLocalCodex, watchLocal: vi.fn(), watchWorker, watchUncertainWorker,
   });
   await panel.monitorDelegations();
+  expect(reportAgentResponses).toHaveBeenCalled();
+  expect(resumePendingReports).toHaveBeenCalled();
   expect(dispatchDelegation).not.toHaveBeenCalled();
-  expect(watchLocalCodex).toHaveBeenCalledWith('d', 'codex', 't1', now);
-  expect(watchWorker).toHaveBeenCalledWith('d', 'fxtask', 'w', 'task-1', now);
-  expect(watchUncertainWorker).toHaveBeenCalledWith('d', 'fxunc', 'w2', now);
-  expect(patchDelegation).toHaveBeenCalledWith('d', 'local', { status: 'proposed', error: expect.any(String) });
+  expect(watchLocalCodex).not.toHaveBeenCalled();
+  expect(watchWorker).not.toHaveBeenCalled();
+  expect(watchUncertainWorker).not.toHaveBeenCalled();
+  expect(panel.monitoring.size).toBe(0);
+  expect(patchDelegation).not.toHaveBeenCalled();
 });
 
-it('encerra dispatching órfão por timeout sem redisparar', async () => {
+it('monitor do cliente não encerra dispatching órfão por timeout local', async () => {
   const now = Date.now();
   const finishDelegation = vi.fn();
   const dispatchDelegation = vi.fn();
@@ -198,12 +208,12 @@ it('encerra dispatching órfão por timeout sem redisparar', async () => {
           startedAt: now - DELEGATION_IDLE_TIMEOUT_MS - 1, createdAt: now - DELEGATION_IDLE_TIMEOUT_MS - 1 },
       ],
     }],
-    dispatching: new Set(), monitoring: new Set(), reportAgentResponses: vi.fn(), dispatchDelegation,
+    dispatching: new Set(), monitoring: new Set(), reportAgentResponses: vi.fn(), resumePendingReports: vi.fn(), dispatchDelegation,
     finishDelegation, patchDelegation: vi.fn(), watchLocalCodex: vi.fn(), watchLocal: vi.fn(), watchWorker: vi.fn(), watchUncertainWorker: vi.fn(),
   });
   await panel.monitorDelegations();
   expect(dispatchDelegation).not.toHaveBeenCalled();
-  expect(finishDelegation).toHaveBeenCalledWith('d', 'old', '', expect.any(String), 'timeout');
+  expect(finishDelegation).not.toHaveBeenCalled();
 });
 
 for (const [label, task] of [
@@ -221,7 +231,7 @@ for (const [label, task] of [
   });
 }
 
-it('retoma acompanhamento de local-codex após recarga e não redispara envio incerto', async () => {
+it('após recarga não retoma watcher nem envia proposta incerta pelo cliente', async () => {
   const now = Date.now();
   const watchLocalCodex = vi.fn();
   const dispatchDelegation = vi.fn();
@@ -233,11 +243,65 @@ it('retoma acompanhamento de local-codex após recarga e não redispara envio in
         { id: 'unc', status: 'proposed', targetKind: 'local-opencode', targetKey: 'local:ag', auto: true, mode: 'plan', error: 'envio incerto', instruction: 'x', startedAt: now, createdAt: now },
       ],
     }],
-    dispatching: new Set(), monitoring: new Set(), reportAgentResponses: vi.fn(), dispatchDelegation,
+    dispatching: new Set(), monitoring: new Set(), reportAgentResponses: vi.fn(), resumePendingReports: vi.fn(), dispatchDelegation,
     finishDelegation: vi.fn(), watchLocalCodex, watchLocal: vi.fn(), watchWorker: vi.fn(),
   });
   await panel.monitorDelegations();
-  expect(watchLocalCodex).toHaveBeenCalledWith('d', 'coder', 't1', now);
-  expect(panel.monitoring.has('coder')).toBe(true);
+  expect(watchLocalCodex).not.toHaveBeenCalled();
+  expect(panel.monitoring.size).toBe(0);
   expect(dispatchDelegation).not.toHaveBeenCalled();
+});
+
+it('envio manual vira comando POST ao servidor e devolve o erro dele', async () => {
+  const { director, delegation } = sendFixture();
+  const fetchMock = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({
+    ok: false, error: 'O agente de destino está ocupado neste momento.',
+  }) }));
+  vi.stubGlobal('fetch', fetchMock);
+  const panel = Object.assign(Object.create(DirectorsPanel.prototype), {
+    dispatching: new Set(), monitoring: new Set(), replaceDirector: vi.fn(),
+  });
+  const result = await panel.dispatchDelegation(director, delegation, true);
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.error).toContain('ocupado');
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining('/api/directors/d/delegations/dlg/dispatch'),
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(panel.monitoring.has('dlg')).toBe(false);
+});
+
+it('cancelamento vira comando POST ao servidor e atualiza o diretor devolvido', async () => {
+  const { director, delegation } = sendFixture();
+  const updated = { ...director, delegations: [{ ...delegation, status: 'cancelled' }] };
+  const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, director: updated }) }));
+  vi.stubGlobal('fetch', fetchMock);
+  const panel = Object.assign(Object.create(DirectorsPanel.prototype), {
+    monitoring: new Set(), selected: '', replaceDirector: vi.fn(), renderChat: vi.fn(), ctx: { announce: vi.fn() },
+  });
+  await panel.cancelDelegation(director, delegation);
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining('/api/directors/d/delegations/dlg/cancel'),
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(panel.replaceDirector).toHaveBeenCalledWith(updated);
+});
+
+it('não repete a gravação da espera enquanto o agente continua ocupado', async () => {
+  const { director, delegation, target } = sendFixture();
+  target.status = 'working';
+  const waiting = {
+    ...delegation, auto: true,
+    waitingFor: 'Agente está em execução. O pedido ficou na fila e será enviado automaticamente quando ele ficar livre.',
+  };
+  const freshDirector = { ...director, delegations: [waiting] };
+  const patch = vi.fn(async () => ({ ...waiting }));
+  const panel = Object.assign(Object.create(DirectorsPanel.prototype), {
+    dispatching: new Set(), monitoring: new Set(), workers: [], directors: [freshDirector],
+    rosterTargets: () => [target], patchDelegation: patch, refresh: vi.fn(), renderChat: vi.fn(),
+    finishDelegation: vi.fn(), watchLocal: vi.fn(), watchWorker: vi.fn(), watchLocalCodex: vi.fn(), watchUncertainWorker: vi.fn(),
+  });
+  const result = await panel.sendReserved(freshDirector, waiting, false);
+  expect(result.ok).toBe(false);
+  expect(patch).not.toHaveBeenCalled();
 });

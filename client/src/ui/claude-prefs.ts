@@ -8,6 +8,8 @@ export interface ClaudePrefs {
 }
 
 const KEY = 'fx.claude.prefs';
+/** Último modelo/nível escolhido no Claude; reutilizado ao trocar uma conversa para Claude. */
+const LAST_KEY = '__last__';
 let cache: Map<string, ClaudePrefs> | null = null;
 
 function load(): Map<string, ClaudePrefs> {
@@ -46,6 +48,10 @@ export function getClaudePrefs(sessionId: string | undefined): ClaudePrefs | und
   return load().get(sessionId);
 }
 
+export function getLastClaudePrefs(): ClaudePrefs | undefined {
+  return load().get(LAST_KEY);
+}
+
 export function setClaudePrefs(sessionId: string | undefined, prefs: ClaudePrefs): void {
   if (!sessionId) return;
   const map = load();
@@ -56,5 +62,11 @@ export function setClaudePrefs(sessionId: string | undefined, prefs: ClaudePrefs
     ...(prefs.effort ? { effort: prefs.effort } : {}),
     ...(mode ? { mode } : {}),
   });
+  if (prefs.model || prefs.effort) {
+    map.set(LAST_KEY, {
+      ...(prefs.model ? { model: prefs.model } : {}),
+      ...(prefs.effort ? { effort: prefs.effort } : {}),
+    });
+  }
   persist();
 }

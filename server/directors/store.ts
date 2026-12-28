@@ -82,6 +82,16 @@ export interface DirectorDelegation {
   /** Documentação do projeto já registrada para este retorno (idempotência entre abas/reinícios). */
   docRecorded?: boolean;
   error?: string;
+  /** Com status 'proposed': agente-alvo ocupado/offline; o envio é automático quando ele ficar livre. */
+  waitingFor?: string;
+  /** Aguardando retorno sem virar falha terminal (reconciliação do servidor). */
+  stalledAt?: number;
+  stallReason?: string;
+  /** Contrato canônico do retorno persistido (idempotência e diagnóstico). */
+  resultStatus?: 'ok' | 'error';
+  resultAt?: number;
+  /** Tarefa visível do agente onde uma execução oculta antiga foi espelhada (idempotência). */
+  mirroredToTaskId?: string;
   agentId?: string;
   sessionId?: string;
   threadId?: string;
@@ -256,6 +266,12 @@ function delegationOf(raw: unknown): DirectorDelegation | undefined {
     ...(textOf(value.report, 20_000) ? { report: textOf(value.report, 20_000) } : {}),
     ...(value.docRecorded === true ? { docRecorded: true } : {}),
     ...(textOf(value.error, 2_000) ? { error: textOf(value.error, 2_000) } : {}),
+    ...(textOf(value.waitingFor, 400) ? { waitingFor: textOf(value.waitingFor, 400) } : {}),
+    ...(typeof value.stalledAt === 'number' && Number.isFinite(value.stalledAt) ? { stalledAt: value.stalledAt } : {}),
+    ...(textOf(value.stallReason, 400) ? { stallReason: textOf(value.stallReason, 400) } : {}),
+    ...(value.resultStatus === 'ok' || value.resultStatus === 'error' ? { resultStatus: value.resultStatus } : {}),
+    ...(typeof value.resultAt === 'number' && Number.isFinite(value.resultAt) ? { resultAt: value.resultAt } : {}),
+    ...(textOf(value.mirroredToTaskId, 120) ? { mirroredToTaskId: textOf(value.mirroredToTaskId, 120) } : {}),
     ...(textOf(value.agentId, 300) ? { agentId: textOf(value.agentId, 300) } : {}),
     ...(textOf(value.sessionId, 300) ? { sessionId: textOf(value.sessionId, 300) } : {}),
     ...(textOf(value.threadId, 300) ? { threadId: textOf(value.threadId, 300) } : {}),
@@ -489,7 +505,7 @@ export class DirectorStore {
     return { ok: true, director: structuredClone(director), delegation: structuredClone(delegation) };
   }
 
-  updateDelegation(id: string, delegationId: string, patch: unknown, options?: { forwardAuditHandled?: boolean }): DirectorRecord | undefined {
+  updateDelegation(id: string, delegationId: string, patch: unknown, options?: { forwardAuditHandled?: boolean; allowRepair?: boolean }): DirectorRecord | undefined {
     const director = this.directors.get(id);
     if (!director) return undefined;
     const index = director.delegations.findIndex((item) => item.id === delegationId);
@@ -512,10 +528,15 @@ export class DirectorStore {
     if (value.status === 'sent' && current.status !== 'proposed' && current.status !== 'dispatching') return undefined;
     if (value.status === 'proposed' && current.status !== 'proposed' && current.status !== 'dispatching') return undefined;
     if (value.status === 'queued' && typeof value.resumeAt !== 'number') return undefined;
-    if (value.status && ['done', 'failed', 'cancelled'].includes(current.status)) return undefined;
+    const repairing = options?.allowRepair === true && current.status === 'failed' && (value.status === 'done' || value.status === 'working');
+    if (value.status && ['done', 'failed', 'cancelled'].includes(current.status) && !repairing) return undefined;
     if (value.status === 'done' && !textOf(value.result, 80_000)) return undefined;
-    if (value.status === 'working' && current.status !== 'sent' && current.status !== 'dispatching') return undefined;
-    const merged = delegationOf({ ...current, ...value, id: current.id, createdAt: current.createdAt, chainId: current.chainId });
+    if (value.status === 'working' && current.status !== 'sent' && current.status !== 'dispatching' && !repairing) return undefined;
+    const nextStatus = typeof value.status === 'string' ? value.status : current.status;
+    const merged = delegationOf({
+      ...current, ...value, id: current.id, createdAt: current.createdAt, chainId: current.chainId,
+      ...(nextStatus !== 'proposed' ? { waitingFor: '' } : {}),
+    });
     if (!merged) return undefined;
     director.delegations[index] = merged;
     if (merged.status !== current.status) {

@@ -1,6 +1,6 @@
 ﻿// Rotas da API (/api/*). Respostas JSON; rotas desconhecidas -> 404 JSON.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { agentExecutionPrompt } from '../../shared/agent-execution-contract';
 import type { AuditKind } from '../audit/journal';
 import { CONTROL_SCREENS, isControlScreen } from '../../shared/control-screens';
@@ -205,6 +205,9 @@ export interface ApiDeps {
   share?: ShareStore;
   /** Diretoria: um diretor por computador, com thread e delegações persistidas. */
   directors?: DirectorStore;
+  /** Comandos de delegação executados pelo servidor (o cliente só pede, nunca despacha/acompanha). */
+  dispatchDirectorDelegation?: (directorId: string, delegationId: string) => Promise<{ ok: boolean; error?: string }>;
+  cancelDirectorDelegation?: (directorId: string, delegationId: string) => Promise<{ ok: boolean; error?: string; warning?: string }>;
   /** Agentes fixos: identidade estável com renovação manual de contexto. */
   fixedAgents?: {
     list(): Promise<import('../fixed-agents').FixedAgentView[]>;
@@ -393,6 +396,8 @@ export function readJson(req: IncomingMessage, max = MAX_BODY): Promise<unknown>
 }
 
 const RELAY_WAIT_MS = 120_000;
+/** Turno local do OpenCode pode levar vários minutos (passos de ferramenta em modelo gratuito). */
+const LOCAL_OPENCODE_WAIT_MS = 15 * 60_000;
 
 function relaySleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -425,10 +430,11 @@ async function waitLocalReply(
   sessionID: string,
   startedAt: number,
   requireCompleted = false,
+  timeoutMs = LOCAL_OPENCODE_WAIT_MS,
 ): Promise<string> {
   let quiet = 0;
   let lastText = '';
-  while (Date.now() - startedAt < RELAY_WAIT_MS) {
+  while (Date.now() - startedAt < timeoutMs) {
     try {
       const rows = (await opencode.messages(sessionID, 30)) as Array<{ type?: string; time?: { created?: number; completed?: number }; content?: Array<{ type?: string; text?: string }> }>;
       // Só mensagens do assistente produzidas depois do envio; a mais recente do turno é a resposta final.
@@ -1175,20 +1181,79 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             // Fluxo legado preservado para os projetos fora do lote piloto (ou com a integração desligada).
             enriched = { ...enriched, integrationMode: 'legacy' };
           }
-          const result = directors.addDelegation(directorId, enriched);
+          // Toda delegação nova nasce do servidor (id dlg_h_*), sem vínculo antecipado com tarefa/sessão do alvo.
+          const owned = { ...enriched } as Record<string, unknown>;
+          for (const key of ['id', 'taskId', 'sessionId', 'threadId', 'agentId', 'status', 'error', 'result', 'summary',
+            'report', 'finishedAt', 'startedAt', 'stalledAt', 'stallReason', 'failureKind', 'resultStatus', 'resultAt', 'waitingFor']) {
+            delete owned[key];
+          }
+          const result = directors.addDelegation(directorId, {
+            ...owned, id: 'dlg_h_' + randomBytes(12).toString('hex'), status: 'proposed', auto: true,
+          });
           sendJson(res, result.ok ? 200 : result.error === 'Diretor não encontrado.' ? 404 : 400, result);
+        }).catch((error) => fail(res, error));
+        return true;
+      }
+      const delegationCommand = /^\/api\/directors\/([^/]+)\/delegations\/([^/]+)\/(dispatch|cancel)$/.exec(path);
+      if (delegationCommand && method === 'POST') {
+        req.resume();
+        const directorId = decodeURIComponent(delegationCommand[1]);
+        const delegationId = decodeURIComponent(delegationCommand[2]);
+        const action = delegationCommand[3];
+        const run = action === 'dispatch' ? deps.dispatchDirectorDelegation : deps.cancelDirectorDelegation;
+        if (!run) {
+          sendJson(res, 503, { ok: false, error: tr('Comando de delegação indisponível neste servidor.') });
+          return true;
+        }
+        void run(directorId, delegationId).then((result) => {
+          const director = directors.get(directorId);
+          if (!director) {
+            sendJson(res, 404, { ok: false, error: result.error ?? tr('Diretor não encontrado.') });
+            return;
+          }
+          const status = result.ok ? 200 : result.error === 'Delegação não encontrada.' ? 404 : 409;
+          sendJson(res, status, { ...result, director });
         }).catch((error) => fail(res, error));
         return true;
       }
       const oneDelegation = /^\/api\/directors\/([^/]+)\/delegations\/([^/]+)$/.exec(path);
       if (oneDelegation && method === 'PATCH') {
-        readJson(req).then((body) => {
+        readJson(req).then(async (body) => {
           const [directorId, delegationId] = [decodeURIComponent(oneDelegation[1]), decodeURIComponent(oneDelegation[2])];
-          // A fila por cota é do servidor: uma aba pode cancelar o pedido, nunca enviá-lo nem dá-lo como falho.
+          const input = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+          const pureCancel = input.status === 'cancelled' && Object.keys(input).every((key) => key === 'status');
+          if (pureCancel) {
+            // Compatibilidade com abas antigas: o cancelamento também vira comando do servidor.
+            if (deps.cancelDirectorDelegation) {
+              const result = await deps.cancelDirectorDelegation(directorId, delegationId);
+              const director = directors.get(directorId);
+              if (!director) {
+                sendJson(res, 404, { ok: false, error: result.error ?? tr('Diretor não encontrado.') });
+                return;
+              }
+              const status = result.ok ? 200 : result.error === 'Delegação não encontrada.' ? 404 : 409;
+              sendJson(res, status, { ...result, director });
+              return;
+            }
+            const director = directors.updateDelegation(directorId, delegationId, { status: 'cancelled' });
+            sendJson(res, director ? 200 : 404, director ? { ok: true, director } : { ok: false });
+            return;
+          }
+          // Nenhuma aba controla estado, resultado ou vínculo de delegação: isso é do servidor/reconciliador.
+          // Só metadados derivados do retorno (relato/documentação) continuam aceitos.
+          const control = ['status', 'error', 'failureKind', 'result', 'summary', 'finishedAt', 'stalledAt', 'stallReason',
+            'startedAt', 'resumeAt', 'queueReason', 'queueAttempts', 'taskId', 'sessionId', 'threadId', 'workerId',
+            'isolated', 'waitingFor', 'resultStatus', 'resultAt'];
+          if (control.some((key) => key in input)) {
+            sendJson(res, 409, { ok: false, error: tr('Delegação controlada pelo servidor: estado, resultado e vínculo só mudam pelo reconciliador. Recarregue o painel.') });
+            return;
+          }
           const waiting = directors.get(directorId)?.delegations.find((item) => item.id === delegationId)?.status === 'queued';
-          const status = (body as { status?: unknown } | null)?.status;
-          if (waiting && status !== 'cancelled') return sendJson(res, 409, { ok: false, error: tr('Pedido na fila de espera da cota. Só é possível cancelar.') });
-          const director = directors.updateDelegation(directorId, delegationId, body);
+          if (waiting) {
+            sendJson(res, 409, { ok: false, error: tr('Pedido na fila de espera da cota. Só é possível cancelar.') });
+            return;
+          }
+          const director = directors.updateDelegation(directorId, delegationId, input);
           sendJson(res, director ? 200 : 404, director ? { ok: true, director } : { ok: false });
         }).catch((error) => fail(res, error));
         return true;
@@ -1713,6 +1778,11 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
       const match = /^\/api\/fx-workers\/([^/]+)(?:\/(browse|models|codex-models|claude-models|model|switch|start|prompt|mode|cancel|permission|tasks|update|mcp-status|setup-mcp|setup-claude|setup-claude-credentials))?$/.exec(path);
       if (match) {
         const [, workerId, action] = match;
+        if (action === 'setup-claude-credentials') {
+          req.resume();
+          sendJson(res, 410, { error: tr('Não copie o login do Claude entre PCs: o refresh token é de uso único e invalida o login de outro computador. Cada PC precisa rodar "claude auth login" uma vez no próprio computador.') });
+          return true;
+        }
         if (!action && method === 'DELETE') { req.resume(); sendJson(res, deps.workers.revoke(workerId) ? 200 : 404, { ok: deps.workers.list().every((w) => w.id !== workerId) }); return true; }
         if (action === 'tasks' && method === 'GET') {
           const all = url.searchParams.get('all') === '1';
@@ -1728,12 +1798,12 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
           }).catch((error) => fail(res, error));
           return true;
         }
-        if (['browse', 'models', 'codex-models', 'claude-models', 'model', 'switch', 'start', 'prompt', 'mode', 'cancel', 'permission', 'mcp-status', 'setup-mcp', 'setup-claude', 'setup-claude-credentials'].includes(action ?? '') && method === 'POST') {
+        if (['browse', 'models', 'codex-models', 'claude-models', 'model', 'switch', 'start', 'prompt', 'mode', 'cancel', 'permission', 'mcp-status', 'setup-mcp', 'setup-claude'].includes(action ?? '') && method === 'POST') {
           readJson(req, MAX_ATTACH_BODY).then(async (raw) => {
             const body = raw as Record<string, unknown>;
             // Somente o relay autenticado de um diretor pode solicitar contexto de coordenação.
             delete body.directorCoordinator;
-            const kind = action as 'browse' | 'models' | 'codex-models' | 'claude-models' | 'model' | 'switch' | 'start' | 'prompt' | 'mode' | 'cancel' | 'permission' | 'mcp-status' | 'setup-mcp' | 'setup-claude' | 'setup-claude-credentials';
+            const kind = action as 'browse' | 'models' | 'codex-models' | 'claude-models' | 'model' | 'switch' | 'start' | 'prompt' | 'mode' | 'cancel' | 'permission' | 'mcp-status' | 'setup-mcp' | 'setup-claude';
             if (kind === 'start' && (typeof body.project !== 'string' || typeof body.prompt !== 'string')) return sendJson(res, 400, { error: 'Informe a pasta do projeto e a tarefa.' });
             if (kind === 'models' && typeof body.directory === 'string' && body.directory.trim()) {
               const cached = deps.workers!.list().find((item) => item.id === workerId);
@@ -1872,7 +1942,7 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             if ((kind === 'start' || kind === 'prompt') && typeof body.prompt === 'string') {
               body.prompt = agentExecutionPrompt(body.prompt);
             }
-            const result = await deps.workers!.enqueue(workerId, kind, body, kind === 'start' ? 60_000 : (kind === 'setup-mcp' || kind === 'setup-claude' || kind === 'setup-claude-credentials') ? 1_800_000 : kind === 'mcp-status' ? 60_000 : 30_000);
+            const result = await deps.workers!.enqueue(workerId, kind, body, kind === 'start' ? 60_000 : (kind === 'setup-mcp' || kind === 'setup-claude') ? 1_800_000 : kind === 'mcp-status' ? 60_000 : 30_000);
             if (auditTask) deps.audit?.record({ area: 'worker', kind: result.ok === false ? 'refused' : 'accepted',
               reference: auditTask.id, trace, project: auditTask.project, actor: auditTask.agentName, target: workerId,
               reason: result.ok === false ? String(result.error ?? 'Envio recusado.') : undefined });

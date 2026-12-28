@@ -6,6 +6,29 @@ e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/). O histórico an
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Diretoria:** envio de delegações pelo servidor, com reconciliação automática por marcador `[FX:<id>]`; estado de
+  espera quando o agente está ocupado; espelhamento de execuções concluídas na conversa visível do agente.
+- **Login do Claude:** mensagem clara quando o login expira ou é invalidado neste computador, e bloqueio de cópia de
+  credenciais entre PCs (o refresh token é de uso único).
+- **Conversas:** ao continuar uma conversa, a nova sessão é aberta automaticamente e reaproveita o último modelo/nível
+  escolhido no Claude.
+
+### Corrigido
+
+- Delegações locais (Codex/OpenCode) e em FX Workers agora são acompanhadas e reconciliadas pelo servidor, sem marcar
+  falha por timeout ou pelo reinício do painel; falhas falsas antigas podem ser reparadas automaticamente.
+- Retornos da Diretoria aceitam variações de status como `CONCLUIDO`, `SUCESSO` ou `DONE` além de `OK`/`ERRO`.
+- Um diretor em modo Planejar pode delegar normalmente; a criação de subagentes só é autorizada quando pedida de forma
+  explícita.
+- Propostas de delegação mostram o motivo quando o agente está ocupado/offline e são enviadas automaticamente quando ele
+  fica livre.
+
+### Alterado
+
+- Prazo de envio de mensagens da Diretoria ampliado para 20 minutos.
+
 ## [1.0.0] - 2026-12-28
 
 Primeira versão pública, construída sobre o Habblaud 1.0.5.

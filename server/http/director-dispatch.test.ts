@@ -181,6 +181,80 @@ describe('RESIDUAL 1: persistência de dispatching', () => {
   });
 });
 
+describe('delegação controlada pelo servidor (comandos HTTP)', () => {
+  async function setup() {
+    const tmp = tempDir(); cleanups.push(tmp.cleanup);
+    const directors = new DirectorStore(join(tmp.dir, 'directors.json'));
+    const created = directors.create({
+      pc: 'local', pcName: 'NOTEBOOK', name: 'Atlas', engine: 'codex', modelID: 'gpt-test', effort: 'medium', mode: 'plan',
+      directory: tmp.dir, ref: { kind: 'local-codex', threadId: 'director-thread', directory: tmp.dir },
+    });
+    if (!created.ok) throw new Error(created.error);
+    return { directors, tmp };
+  }
+
+  it('POST cria delegação já com id do servidor, sem vínculo antecipado nem status do cliente', async () => {
+    const { directors, tmp } = await setup();
+    const env = await start({ directors });
+    const res = await fetch(env.base + '/api/directors/local/delegations', {
+      method: 'POST', headers: JSON_HEADERS,
+      body: JSON.stringify({
+        targetKey: 'fx:w1:agent', targetKind: 'fx', targetName: 'Agente', project: 'C:\\Projetos', projectName: 'Projetos',
+        instruction: 'Fazer algo', taskId: 'tarefa-antiga', sessionId: 'ses-antiga', agentId: 'ag', status: 'failed', error: 'x', auto: false,
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { ok: boolean; delegation?: Record<string, unknown> };
+    expect(body.delegation).toMatchObject({ status: 'proposed', auto: true });
+    expect(String(body.delegation?.id)).toMatch(/^dlg_h_[0-9a-f]+$/);
+    expect(body.delegation?.taskId).toBeUndefined();
+    expect(body.delegation?.sessionId).toBeUndefined();
+    expect(body.delegation?.error).toBeUndefined();
+    expect(body.delegation?.targetName).toBe('Agente');
+    expect(tmp.dir).toBeTruthy();
+  });
+
+  it('PATCH não altera estado/resultado/vínculo; cancelamento vira comando do servidor', async () => {
+    const { directors } = await setup();
+    const added = directors.addDelegation('local', {
+      id: 'dlg_h_guard', targetKind: 'local-codex', targetKey: 'local-codex:x', targetName: 'Agente',
+      project: 'C:\\Projetos', projectName: 'Projetos', instruction: 'Fazer', auto: true, mode: 'build',
+    });
+    expect(added.ok).toBe(true);
+    const cancel = vi.fn(async () => ({ ok: true }));
+    const env = await start({ directors, cancelDirectorDelegation: cancel });
+    const blocked = await fetch(env.base + '/api/directors/local/delegations/dlg_h_guard', {
+      method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ status: 'failed', error: 'aba antiga' }),
+    });
+    expect(blocked.status).toBe(409);
+    expect(directors.get('local')?.delegations.find((d) => d.id === 'dlg_h_guard')).toMatchObject({ status: 'proposed' });
+    const cancelling = await fetch(env.base + '/api/directors/local/delegations/dlg_h_guard/cancel', { method: 'POST' });
+    expect(cancelling.status).toBe(200);
+    expect(cancel).toHaveBeenCalledWith('local', 'dlg_h_guard');
+    const legacyCancel = await fetch(env.base + '/api/directors/local/delegations/dlg_h_guard', {
+      method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ status: 'cancelled' }),
+    });
+    expect(legacyCancel.status).toBe(200);
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it('POST /dispatch delega ao callback do servidor e devolve o diretor atualizado', async () => {
+    const { directors } = await setup();
+    directors.addDelegation('local', {
+      id: 'dlg_h_dispatch', targetKind: 'local-codex', targetKey: 'local-codex:x', targetName: 'Agente',
+      project: 'C:\\Projetos', projectName: 'Projetos', instruction: 'Fazer', auto: true, mode: 'build',
+    });
+    const dispatch = vi.fn(async () => ({ ok: true }));
+    const env = await start({ directors, dispatchDirectorDelegation: dispatch });
+    const res = await fetch(env.base + '/api/directors/local/delegations/dlg_h_dispatch/dispatch', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(dispatch).toHaveBeenCalledWith('local', 'dlg_h_dispatch');
+    const body = await res.json() as { ok?: boolean; director?: { id: string } };
+    expect(body.ok).toBe(true);
+    expect(body.director?.id).toBe('local');
+  });
+});
+
 describe('RESIDUAL 2: respostas de Worker propagam failureKind', () => {
   it('/start devolve failureKind do Worker e grava no estado da tarefa', async () => {
     const tasks = new Map<string, WorkerTask & { agentName?: string }>();

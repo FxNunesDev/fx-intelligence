@@ -1,10 +1,19 @@
 // Entrega de uma delegação na conversa real do agente fixo e acompanhamento do turno no Worker.
-import { answersSince, interpretDelegationResult } from '../../shared/director-handoff';
-import type { WorkerManager } from '../workers/manager';
+import type { WorkerManager, WorkerTask, WorkerTaskEvent } from '../workers/manager';
 import type { HandoffDispatchInput, HandoffTarget } from './handoff-runner';
+import { answerForMarker, isRestartInterrupted, outcomeFromAnswer, STALL_RESTART } from './reconcile';
 import { workerFailurePatch } from './roster';
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/** Tarefa real e visível do agente escolhido no Worker (reutilizada em vez de criar tarefa oculta). */
+export function reusableAgentTaskForTarget(
+  workers: Pick<WorkerManager, 'task'>, target: { workerId?: string; taskId?: string },
+): WorkerTask | undefined {
+  if (!target.workerId || !target.taskId) return undefined;
+  const task = workers.task(target.taskId);
+  return task && task.workerId === target.workerId && !task.archived ? task : undefined;
+}
 
 export function decodeWorkerAnswer(raw: string): string {
   const value = raw.trim();
@@ -17,18 +26,30 @@ export function decodeWorkerAnswer(raw: string): string {
 
 export async function watchWorkerDelegation(workers: WorkerManager, input: {
   workerId: string; taskId: string; startedAt: number; priorAnswerCount: number;
+  delegationId?: string;
   update: (patch: Record<string, unknown>) => void;
   progress?: (detail?: string) => void;
 }): Promise<void> {
-  const deadline = Date.now() + 30 * 60_000;
+  const deadline = Date.now() + 12 * 60 * 60_000;
   let idleWithoutAnswer = 0;
   let lastActivityAt = input.startedAt;
   let lastNoticeAt = 0;
+  const historyOf = (): WorkerTaskEvent[] => {
+    try {
+      const history = workers.taskHistory(input.taskId);
+      return history?.length ? history : (workers.task(input.taskId)?.events ?? []);
+    } catch { return workers.task(input.taskId)?.events ?? []; }
+  };
   while (Date.now() < deadline) {
     await sleep(700);
     const task = workers.task(input.taskId);
     if (!task) {
-      input.update({ status: 'failed', error: 'Tarefa do agente desapareceu do Worker.', finishedAt: Date.now() });
+      // Não é falha terminal: o reconciliador do servidor continua procurando a tarefa pelo marcador [FX:<id>].
+      input.update({ stalledAt: Date.now(), stallReason: 'Tarefa do agente não encontrada no painel; aguardando reconciliação.' });
+      return;
+    }
+    if (task.state === 'interrupted' && isRestartInterrupted(task)) {
+      input.update({ stalledAt: Date.now(), stallReason: STALL_RESTART });
       return;
     }
     if (task.state === 'failed' || task.state === 'interrupted') {
@@ -45,29 +66,36 @@ export async function watchWorkerDelegation(workers: WorkerManager, input: {
       lastNoticeAt = Date.now();
     }
     if (task.state !== 'idle') { idleWithoutAnswer = 0; continue; }
-    const answers = task.events.filter(event => event.kind === 'answer');
-    // O histórico é limitado e pode descartar respostas antigas durante o turno.
-    // A contagem deixa de identificar o turno quando essa janela gira.
-    const fresh = answersSince(answers, input.startedAt);
-    const last = fresh.at(-1);
+    const history = historyOf();
+    // Resposta só vale depois da mensagem desta delegação (marcador) e antes de outro [FX:...].
+    const last = input.delegationId
+      ? answerForMarker(history, input.delegationId, input.startedAt)
+      : history.filter(event => event.kind === 'answer' && (event.at ?? 0) >= input.startedAt).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).at(-1);
     const result = last?.text ? decodeWorkerAnswer(last.text) : '';
     if (result) {
-      const interpreted = interpretDelegationResult(result, true);
-      if (!interpreted.ok) {
-        input.update({ status: 'failed', result: interpreted.text, error: interpreted.error, finishedAt: Date.now() });
+      const outcome = outcomeFromAnswer(result);
+      if (outcome.kind === 'failed') {
+        input.update({ status: 'failed', result: outcome.result, error: outcome.error, failureKind: 'executor',
+          resultStatus: 'error', resultAt: last?.at ?? Date.now(), finishedAt: Date.now() });
         return;
       }
-      input.update({ status: 'done', result: interpreted.text, summary: interpreted.text.slice(0, 1_200),
-        error: '', finishedAt: Date.now(), ...(task.sessionId ? { sessionId: task.sessionId } : {}) });
+      if (outcome.kind === 'stalled') {
+        input.update({ stalledAt: Date.now(), stallReason: outcome.error });
+        return;
+      }
+      input.update({ status: 'done', result: outcome.result, summary: outcome.summary,
+        error: '', failureKind: '', stalledAt: undefined, stallReason: '', resultStatus: 'ok', resultAt: last?.at ?? Date.now(),
+        finishedAt: Date.now(), ...(task.sessionId ? { sessionId: task.sessionId } : {}) });
       return;
     }
     idleWithoutAnswer += 1;
     if (idleWithoutAnswer >= 15) {
-      input.update({ status: 'failed', error: 'O agente no Worker não retornou texto.', finishedAt: Date.now() });
+      // Tarefa ociosa sem texto não é falha: mantém em andamento/estagnada para o reconciliador resolver.
+      input.update({ stalledAt: Date.now(), stallReason: 'Aguardando retorno do agente; tarefa ociosa sem texto.' });
       return;
     }
   }
-  input.update({ status: 'failed', error: 'Tempo esgotado aguardando o agente de destino.', finishedAt: Date.now() });
+  input.update({ stalledAt: Date.now(), stallReason: 'Aguardando retorno do agente; reconciliação continua no servidor.' });
 }
 
 export async function sendToFixedAgent(workers: WorkerManager, input: {
@@ -120,5 +148,5 @@ export async function sendToFixedAgent(workers: WorkerManager, input: {
     ...(typeof result.provider === 'string' && result.provider ? { provider: result.provider } : {}),
   });
   update({ status: 'working', taskId: directTask.id, workerId, ...(nextSession ? { sessionId: nextSession } : {}), isolated: false });
-  void watchWorkerDelegation(workers, { workerId, taskId: directTask.id, startedAt, priorAnswerCount, update, progress });
+  void watchWorkerDelegation(workers, { workerId, taskId: directTask.id, startedAt, priorAnswerCount, delegationId: input.delegationId, update, progress });
 }

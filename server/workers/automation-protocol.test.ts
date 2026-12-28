@@ -23,6 +23,7 @@ describe('protocolo de automações dos Workers', () => {
     expect(workerCommandKind('evidence-check')).toBe(true);
     expect(workerCommandKind('powershell')).toBe(false);
     expect(workerCommandKind('exec')).toBe(false);
+    expect(workerCommandKind('setup-claude-credentials')).toBe(false);
   });
 
   it('AUT-W02: enqueue/poll/respond funciona para automation-list sem mudar o protocolo existente', async () => {

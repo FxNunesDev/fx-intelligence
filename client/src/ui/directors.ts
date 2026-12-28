@@ -36,7 +36,7 @@ import { diagnoseProviderError } from '../../../shared/provider-errors';
 import { parseMeetingRequestBlock } from '../../../shared/meetings';
 import { permitsCatalogLocation, type ProjectIntegrationScopeStatus } from './project-integration-scope';
 import { directorExecutionKey } from '../../../shared/director-cooperation';
-import { resolveHandoffTarget, type DirectorHandoff } from '../../../shared/director-handoff';
+import { readDelegationStatus, resolveHandoffTarget, subagentPolicy, type DirectorHandoff } from '../../../shared/director-handoff';
 import { latestDirectorResults } from '../../../shared/director-results';
 import { directorSystemMessage } from './director-system-message';
 import { projectHandoffContext } from '../../../shared/project-handoff-context';
@@ -83,6 +83,9 @@ interface DirectorDelegation {
   targetName: string; project: string; projectName: string; instruction: string;
   complexity: Complexity; status: DelegationStatus; resumeAt?: number; auto: boolean; round: number; chainId: string;
   createdAt: number; startedAt?: number; finishedAt?: number; result?: string; summary?: string; report?: string; docRecorded?: boolean; error?: string;
+  waitingFor?: string;
+  /** Aguardando retorno sem falha terminal (reconciliação do servidor). */
+  stalledAt?: number; stallReason?: string; resultStatus?: 'ok' | 'error'; resultAt?: number;
   agentId?: string; sessionId?: string; threadId?: string; workerId?: string; taskId?: string; isolated?: boolean;
   originalRequest?: string; acceptanceCriteria?: string;
   approval?: { approvedBy: string; approvedAt?: number; plan: string };
@@ -307,16 +310,14 @@ export function delegationIdleExpired(since: number, now = Date.now()): boolean 
 }
 
 export function delegationOutcome(raw: string, requireStatus: boolean) {
-  const marker = /^FX_STATUS=(OK|ERRO)[ \t]*(?:\r?\n|$)/i;
-  const status = marker.exec(raw.trim())?.[1].toUpperCase();
-  const text = raw.trim().replace(marker, '').trim();
+  const { status, text } = readDelegationStatus(raw);
   const blocked = /^(?:resumo:\s*)?(?:não (?:consegui|foi possível|pude)\b|falha (?:ao|do executor)|exec_command failed|aguardando autorização)/i.test(text);
   return { text, ok: !!text && !blocked && (status === 'OK' || (!requireStatus && !status)) };
 }
 
 /** Uma resposta de erro é um retorno recebido, mesmo sem entrega concluída. */
 export function delegationReturnedError(raw: string): boolean {
-  return /^FX_STATUS=ERRO[ \t]*(?:\r?\n|$)/i.test(raw.trim());
+  return readDelegationStatus(raw).status === 'ERRO';
 }
 
 export class DirectorsPanel implements UiComponent {
@@ -1655,6 +1656,8 @@ export class DirectorsPanel implements UiComponent {
             ? `${d.error ? tr('Envio incerto') : tr('Enviando')} · ${d.projectName || d.project}`
             : d.status === 'proposed'
             ? (d.error ? tr('Envio incerto') : d.auto && d.mode ? tr('Na fila do agente') : tr('aguardando confirmação')) + ' · ' + (d.projectName || d.project)
+            : d.status === 'working' && d.stalledAt
+            ? `${tr('Estagnada — aguardando reconciliação')} · ${d.projectName || d.project}${d.stallReason ? ` · ${d.stallReason}` : ''}`
             : `${STATUS_LABEL[d.status]} · ${d.projectName || d.project}${d.startedAt ? ` · ${tr('desde')} ${new Date(d.startedAt).toLocaleTimeString()}` : ''}`,
         }),
       )),
@@ -1767,7 +1770,9 @@ export class DirectorsPanel implements UiComponent {
         text: d.status === 'queued' ? queuedDelegationLabel(d.resumeAt)
           : d.status === 'dispatching' ? (d.error ? tr('Envio incerto') : tr('Enviando'))
           : d.status === 'proposed' && d.error ? tr('Envio incerto')
+          : d.status === 'proposed' && d.waitingFor ? tr('Aguardando o agente ficar livre')
           : d.status === 'proposed' && d.auto && d.mode ? tr('Na fila do agente')
+          : d.status === 'working' && d.stalledAt ? tr('Estagnada — aguardando reconciliação')
           : STATUS_LABEL[d.status],
       }),
     );
@@ -1794,13 +1799,21 @@ export class DirectorsPanel implements UiComponent {
     body.push(h('p', { class: 'ui-directors__dlg-instruction', text: d.instruction }));
     const failureDetail = delegationFailureDetail(d);
     if (failureDetail) body.push(h('p', { class: 'ui-directors__error', text: failureDetail }));
+    if (d.status === 'working' && d.stalledAt) {
+      const since = new Date(d.stalledAt).toLocaleTimeString();
+      body.push(h('p', {
+        class: 'ui-directors__dlg-wait',
+        text: `${tr('Aguardando retorno desde')} ${since}${d.stallReason ? `: ${d.stallReason}` : ''}`,
+      }));
+    }
+    if (d.status === 'proposed' && d.waitingFor) body.push(h('p', { class: 'ui-directors__dlg-wait', text: d.waitingFor }));
     if (d.status === 'proposed') {
       body.push(h('div', { class: 'ui-directors__actions' },
         ...(d.auto && d.mode && !d.error ? [] : [h('button', {
           class: 'ui-directors__primary', type: 'button',
           text: d.error ? tr('Tentar novamente') : tr('Enviar ao agente'),
           title: d.error ? tr('Confira a conversa do agente antes de reenviar') : undefined,
-          on: { click: () => void this.dispatchDelegation(director, d, true) },
+          on: { click: () => void this.dispatchDelegation(director, d, true).then(() => this.renderDirectorStatus(director.id)) },
         })]),
         h('button', { class: 'ui-directors__ghost', type: 'button', text: tr('Cancelar'), on: { click: () => void this.cancelDelegation(director, d) } }),
       ));
@@ -2379,17 +2392,33 @@ export class DirectorsPanel implements UiComponent {
     return true;
   }
 
-  private async dispatchDelegation(director: DirectorRecord, delegation: DirectorDelegation, manual = false): Promise<void> {
-    if (delegation.status !== 'proposed' || this.dispatching.has(delegation.id)) return;
+  /** Envia um comando ao servidor; o cliente nunca reserva, despacha nem acompanha a delegação. */
+  private async dispatchDelegation(director: DirectorRecord, delegation: DirectorDelegation, _manual = false): Promise<DirectorDelegationResult> {
+    if (delegation.status !== 'proposed') return { ok: false, error: tr('A delegação não está aguardando confirmação.') };
+    if (this.dispatching.has(delegation.id)) {
+      return { ok: false, error: tr('O envio já está em andamento. Aguarde a confirmação.') };
+    }
     this.dispatching.add(delegation.id);
     try {
-      await this.sendReserved(director, delegation, manual);
+      const res = await fetch(`/api/directors/${encodeURIComponent(director.id)}/delegations/${encodeURIComponent(delegation.id)}/dispatch`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      const body = await res.json().catch(() => ({})) as { ok?: boolean; director?: DirectorRecord; error?: string };
+      if (body.director) this.replaceDirector(body.director);
+      if (!res.ok || !body.ok) return { ok: false, error: body.error || tr('Não foi possível enviar ao agente.') };
+      return { ok: true };
     } catch {
-      // A reserva pode ter sido gravada. Releia antes de tentar qualquer novo envio.
-      await this.refresh();
+      return { ok: false, error: tr('Não foi possível confirmar o envio. Confira a conversa antes de tentar novamente.') };
     } finally {
       this.dispatching.delete(delegation.id);
     }
+  }
+
+  /** Marca a proposta como aguardando o agente-alvo ficar livre; o monitor reenvia sozinho. */
+  private async markDelegationWaiting(director: DirectorRecord, delegation: DirectorDelegation, text: string): Promise<void> {
+    const current = this.directors?.find((item) => item.id === director.id)?.delegations.find((item) => item.id === delegation.id) ?? delegation;
+    if (current.waitingFor === text && current.auto) return;
+    await this.patchDelegation(director.id, delegation.id, { status: 'proposed', auto: true, waitingFor: text, error: '' });
   }
 
   /** Confirma o aceite HTTP no servidor (dispatching -> sent) antes de seguir para working. */
@@ -2409,17 +2438,31 @@ export class DirectorsPanel implements UiComponent {
       && item.project === target.project);
   }
 
-  private async sendReserved(director: DirectorRecord, delegation: DirectorDelegation, manual = false): Promise<void> {
+  private async sendReserved(director: DirectorRecord, delegation: DirectorDelegation, manual = false): Promise<DirectorDelegationResult> {
     const targets = this.rosterTargets(director.pc);
     const target = targets.find(t => t.key === delegation.targetKey && t.kind === delegation.targetKind);
-    if (delegation.workerId && !this.workers.some(w => w.id === delegation.workerId && w.status === 'online')) return;
-    if (target && (target.sessionId || target.taskId) && ['starting', 'working', 'waiting', 'shell'].includes(target.status)) return;
+    const targetLabel = target?.name || delegation.targetName || tr('Agente');
+    if (delegation.workerId && !this.workers.some(w => w.id === delegation.workerId && w.status === 'online')) {
+      const text = tr('{0} está offline. O pedido ficou na fila e será enviado automaticamente quando o computador ficar online.', [targetLabel]);
+      await this.markDelegationWaiting(director, delegation, text);
+      return { ok: false, error: text };
+    }
+    if (target && (target.sessionId || target.taskId) && ['starting', 'working', 'waiting', 'shell'].includes(target.status)) {
+      const text = tr('{0} está em execução. O pedido ficou na fila e será enviado automaticamente quando ele ficar livre.', [targetLabel]);
+      await this.markDelegationWaiting(director, delegation, text);
+      return { ok: false, error: text };
+    }
     if (target && director.delegations.some(d => d.id !== delegation.id &&
       (d.targetKey === target.key || (target.sessionId && target.sessionId === d.sessionId) || (target.taskId && target.taskId === d.taskId)) &&
-      (d.status === 'dispatching' || d.status === 'sent' || d.status === 'working'))) return;
+      (d.status === 'dispatching' || d.status === 'sent' || d.status === 'working'))) {
+      const text = tr('Já existe uma delegação em andamento para {0}. Este pedido será enviado automaticamente quando ela terminar.', [targetLabel]);
+      await this.markDelegationWaiting(director, delegation, text);
+      return { ok: false, error: text };
+    }
     if (!target) {
-      await this.patchDelegation(director.id, delegation.id, { status: 'failed', error: tr('Agente não está mais disponível.') });
-      return;
+      const message = tr('Agente não está mais disponível.');
+      await this.patchDelegation(director.id, delegation.id, { status: 'failed', error: message });
+      return { ok: false, error: message };
     }
     const now = Date.now();
     const mode = delegationMode(delegation.mode, target.mode);
@@ -2435,12 +2478,12 @@ export class DirectorsPanel implements UiComponent {
     // Reserva persistida ANTES do HTTP: se a aba fechar durante o envio, a recarga vê
     // 'dispatching' e reconcilia em vez de redisparar o mesmo pedido.
     const reserved = await this.patchDelegation(director.id, delegation.id, {
-      status: 'dispatching', error: '', ...identity,
+      status: 'dispatching', error: '', waitingFor: '', ...identity,
     });
     if (!reserved) {
       this.monitoring.delete(delegation.id);
       await this.refresh();
-      return;
+      return { ok: false, error: tr('Não foi possível reservar o envio. Confira a conversa antes de tentar novamente.') };
     }
     let failureKindHint: DelegationFailureKind | undefined;
     const noteFailureKind = (body: { failureKind?: unknown }) => {
@@ -2462,10 +2505,13 @@ export class DirectorsPanel implements UiComponent {
         const body = await res.json().catch(() => ({})) as { sessionId?: string; error?: string; failureKind?: unknown };
         if (!res.ok || !body.sessionId) { noteFailureKind(body); throw new Error(body.error ?? `HTTP ${res.status}`); }
         const sessionId = body.sessionId;
-        if (!await this.confirmSent(director, delegation, { ...identity, sessionId, isolated: true })) return;
+        if (!await this.confirmSent(director, delegation, { ...identity, sessionId, isolated: true })) {
+          return { ok: false, error: tr('Não foi possível confirmar o envio ao agente.') };
+        }
         await this.patchDelegation(director.id, delegation.id, { status: 'working', sessionId, isolated: true });
         this.renderChat();
         void this.watchLocal(director.id, delegation.id, sessionId, now);
+        return { ok: true };
       } else if (target.kind === 'local-codex') {
         // Thread próprio da Diretoria (novo ou já isolado), nunca o thread direto do CEO com o agente.
         const res = await fetch('/api/codex/prompt', {
@@ -2482,10 +2528,11 @@ export class DirectorsPanel implements UiComponent {
         const threadId = body.threadId || previousThread;
         if (!await this.confirmSent(director, delegation, {
           ...identity, isolated: true, ...(threadId ? { threadId, sessionId: threadId } : {}),
-        })) return;
+        })) return { ok: false, error: tr('Não foi possível confirmar o envio ao agente.') };
         this.renderChat();
         const result = (body.answer ?? '').trim();
         await this.finishDelegation(director.id, delegation.id, result, result ? undefined : tr('O agente não retornou texto.'));
+        return { ok: true };
       } else {
         if (!target.workerId) throw new Error(tr('Worker do agente não encontrado.'));
         if (target.taskId) {
@@ -2506,13 +2553,13 @@ export class DirectorsPanel implements UiComponent {
             if (res.ok) {
               if (!await this.confirmSent(director, delegation, {
                 ...identity, taskId: previousTaskId, workerId: target.workerId, sessionId: previous.sessionId, isolated: true,
-              })) return;
+              })) return { ok: false, error: tr('Não foi possível confirmar o envio ao agente.') };
               await this.patchDelegation(director.id, delegation.id, {
                 status: 'working', taskId: previousTaskId, workerId: target.workerId, sessionId: previous.sessionId, isolated: true,
               });
               this.renderChat();
               void this.watchWorker(director.id, delegation.id, target.workerId, previousTaskId, now);
-              return;
+              return { ok: true };
             }
           }
           const targetTask = (this.tasks.get(target.workerId) ?? []).find((task) => task.id === target.taskId);
@@ -2538,14 +2585,14 @@ export class DirectorsPanel implements UiComponent {
           if (!await this.confirmSent(director, delegation, {
             ...identity, taskId: body.taskId, workerId: target.workerId, isolated: true,
             ...(body.agentName ? { targetName: body.agentName } : {}),
-          })) return;
+          })) return { ok: false, error: tr('Não foi possível confirmar o envio ao agente.') };
           await this.patchDelegation(director.id, delegation.id, {
             status: 'working', taskId: body.taskId, workerId: target.workerId, isolated: true,
             ...(body.agentName ? { targetName: body.agentName } : {}),
           });
           this.renderChat();
           void this.watchWorker(director.id, delegation.id, target.workerId, body.taskId, now);
-          return;
+          return { ok: true };
         }
         const res = await fetch(`/api/fx-workers/${encodeURIComponent(target.workerId)}/start`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2561,23 +2608,26 @@ export class DirectorsPanel implements UiComponent {
         if (!res.ok || !body.taskId) { noteFailureKind(body); throw new Error(body.error ?? `HTTP ${res.status}`); }
         if (!await this.confirmSent(director, delegation, {
           ...identity, taskId: body.taskId, ...(body.agentName ? { targetName: body.agentName } : {}),
-        })) return;
+        })) return { ok: false, error: tr('Não foi possível confirmar o envio ao agente.') };
         await this.patchDelegation(director.id, delegation.id, {
           status: 'working', taskId: body.taskId, workerId: target.workerId,
           ...(body.agentName ? { targetName: body.agentName } : {}),
         });
         this.renderChat();
         void this.watchWorker(director.id, delegation.id, target.workerId, body.taskId, now);
+        return { ok: true };
       }
     } catch (cause) {
       // TypeError = sem confirmação HTTP (o turno pode ter sido aceito). Não abandona o monitoramento:
       // reconcilia pelo alvo conhecido e deixa aviso/ação explícitos para o operador.
       if (cause instanceof TypeError) {
         await this.handleUncertainDispatch(director, delegation, target, now);
-        return;
+        return { ok: false, error: tr('Não foi possível confirmar o envio ao agente. Confira a conversa antes de reenviar.') };
       }
       this.monitoring.delete(delegation.id);
-      await this.finishDelegation(director.id, delegation.id, '', cause instanceof Error ? cause.message : tr('Falha ao enviar ao agente.'), failureKindHint);
+      const message = cause instanceof Error ? cause.message : tr('Falha ao enviar ao agente.');
+      await this.finishDelegation(director.id, delegation.id, '', message, failureKindHint);
+      return { ok: false, error: message };
     }
   }
 
@@ -2618,7 +2668,7 @@ export class DirectorsPanel implements UiComponent {
       `O CEO pediu ao diretor ${director.name} e você foi escolhido(a) (${target.name}).`,
       `Projeto: ${target.projectName} (${target.project}).`,
       context,
-      'Execute e confira pessoalmente. Não encaminhe a outro agente ou diretor e não crie subagentes. Informe impedimentos reais.',
+      'Execute e confira pessoalmente. ' + subagentPolicy(`${delegation.instruction}\n${delegation.originalRequest ?? ''}`) + ' Informe impedimentos reais.',
       '',
       'Instrução da delegação:',
       delegation.instruction,
@@ -2924,7 +2974,7 @@ export class DirectorsPanel implements UiComponent {
     const delegation = director?.delegations.find((d) => d.id === delegationId);
     if (!director || !delegation) return;
     const returnedError = delegationReturnedError(result);
-    const missingStatus = !!delegation.mode && !/^FX_STATUS=(OK|ERRO)[ \t]*(?:\r?\n|$)/i.test(result.trim());
+    const missingStatus = !!delegation.mode && !readDelegationStatus(result).status;
     const outcome = delegationOutcome(result, !!delegation.mode);
     result = outcome.text;
     if (error || !outcome.ok) {
@@ -3437,77 +3487,10 @@ export class DirectorsPanel implements UiComponent {
   }
 
   private async monitorDelegations(): Promise<void> {
-    // Acompanha delegações propostas/enviadas que ficaram pendentes após recarregar a página.
-    // Falhas são terminais. Uma execução posterior nunca reabre pedidos antigos.
+    // Estado das delegações é do servidor (handoff-runner + reconciliador). O cliente só relata
+    // respostas diretas de agentes e pede relatos pendentes; nunca despacha, acompanha nem marca falha.
     void this.reportAgentResponses();
     this.resumePendingReports();
-    for (const director of this.directors) {
-      for (const d of director.delegations) {
-        if (this.dispatching.has(d.id)) continue;
-        if (d.status === 'dispatching') {
-          // Envio reservado antes do HTTP. Após recarga NÃO redispara: acompanha/reconcilia.
-          const since = d.startedAt || d.createdAt;
-          if (!this.monitoring.has(d.id) && delegationIdleExpired(since)) {
-            void this.finishDelegation(director.id, d.id, '', tr('Tempo esgotado aguardando o agente.'), 'timeout');
-            continue;
-          }
-          if (d.targetKind === 'local-codex') {
-            if (d.result) { void this.finishDelegation(director.id, d.id, d.result); continue; }
-            if (!this.monitoring.has(d.id)) {
-              this.monitoring.add(d.id);
-              void this.watchLocalCodex(director.id, d.id, d.threadId ?? d.sessionId ?? '', since);
-            }
-          } else if (d.targetKind === 'fx') {
-            if (!this.monitoring.has(d.id)) {
-              if (d.workerId && d.taskId) {
-                this.monitoring.add(d.id);
-                void this.watchWorker(director.id, d.id, d.workerId, d.taskId, since);
-              } else if (d.workerId) {
-                this.monitoring.add(d.id);
-                void this.watchUncertainWorker(director.id, d.id, d.workerId, since);
-              } else {
-                void this.patchDelegation(director.id, d.id, { status: 'proposed', error: tr('Não foi possível confirmar o envio ao agente. O acompanhamento continua; confira a conversa antes de reenviar.') });
-              }
-            }
-          } else {
-            // Sem resultado persistido no servidor: aviso de envio incerto + ação manual do operador.
-            void this.patchDelegation(director.id, d.id, { status: 'proposed', error: tr('Não foi possível confirmar o envio ao agente. O acompanhamento continua; confira a conversa antes de reenviar.') });
-          }
-          continue;
-        }
-        // Proposta com erro = envio incerto: não redispara sozinha; o operador decide reenviar.
-        if (d.status === 'proposed' && d.auto && d.mode && !d.error) {
-          void this.dispatchDelegation(director, d);
-          continue;
-        }
-        const active = d.status === 'sent' || d.status === 'working';
-        if (active) {
-          if (d.targetKind === 'local-codex' && d.result && !this.monitoring.has(d.id)) {
-            void this.finishDelegation(director.id, d.id, d.result);
-            continue;
-          }
-          if (!this.monitoring.has(d.id) && delegationIdleExpired(d.startedAt ?? d.createdAt)) {
-            void this.finishDelegation(director.id, d.id, '', tr('Tempo esgotado aguardando o agente.'), 'timeout');
-            continue;
-          }
-        }
-        if (active && d.targetKind === 'local-opencode' && d.sessionId && !this.monitoring.has(d.id)) {
-          const since = d.startedAt || d.createdAt;
-          this.monitoring.add(d.id);
-          void this.watchLocal(director.id, d.id, d.sessionId, since);
-        }
-        if (active && d.targetKind === 'fx' && d.workerId && d.taskId && !this.monitoring.has(d.id)) {
-          const since = d.startedAt || d.createdAt;
-          this.monitoring.add(d.id);
-          void this.watchWorker(director.id, d.id, d.workerId, d.taskId, since);
-        }
-        if (active && d.targetKind === 'local-codex' && !this.monitoring.has(d.id)) {
-          const since = d.startedAt || d.createdAt;
-          this.monitoring.add(d.id);
-          void this.watchLocalCodex(director.id, d.id, d.threadId ?? d.sessionId ?? '', since);
-        }
-      }
-    }
   }
 
   private async patchDirector(id: string, patch: Record<string, unknown>): Promise<void> {
@@ -3547,9 +3530,9 @@ export class DirectorsPanel implements UiComponent {
     const delegation = director?.delegations.find((item) => item.id === delegationId);
     if (!director || !delegation) return { ok: false, error: tr('Delegação não encontrada.') };
     if (delegation.status !== 'proposed') return { ok: false, error: tr('A delegação não está aguardando confirmação.') };
-    await this.dispatchDelegation(director, delegation, true);
+    const result = await this.dispatchDelegation(director, delegation, true);
     this.renderDirectorStatus(directorId);
-    return { ok: true };
+    return result;
   }
 
   private async cancelDelegationFromOther(directorId: string, delegationId: string): Promise<DirectorDelegationResult> {
@@ -3562,20 +3545,22 @@ export class DirectorsPanel implements UiComponent {
   }
 
   private async cancelDelegation(director: DirectorRecord, d: DirectorDelegation): Promise<void> {
-    if (d.workerId && d.taskId && ['dispatching', 'sent', 'working'].includes(d.status)) {
-      try {
-        const response = await fetch(`/api/fx-workers/${encodeURIComponent(d.workerId)}/cancel`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ taskId: d.taskId, sessionId: d.sessionId }),
-        });
-        if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${response.status}`);
-      } catch (error) {
-        this.ctx.announce(error instanceof Error ? error.message : tr('Não foi possível interromper o agente.'));
+    this.monitoring.delete(d.id);
+    try {
+      const res = await fetch(`/api/directors/${encodeURIComponent(director.id)}/delegations/${encodeURIComponent(d.id)}/cancel`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      const body = await res.json().catch(() => ({})) as { ok?: boolean; director?: DirectorRecord; error?: string; warning?: string };
+      if (body.director) this.replaceDirector(body.director);
+      if (!res.ok || !body.ok) {
+        this.ctx.announce(body.error || tr('Não foi possível interromper o agente.'));
         return;
       }
+      if (body.warning) this.ctx.announce(body.warning);
+    } catch (error) {
+      this.ctx.announce(error instanceof Error ? error.message : tr('Não foi possível interromper o agente.'));
+      return;
     }
-    this.monitoring.delete(d.id);
-    await this.patchDelegation(director.id, d.id, { status: 'cancelled' });
     if (this.selected === director.id) this.renderChat();
   }
 

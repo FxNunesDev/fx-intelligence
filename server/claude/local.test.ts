@@ -36,6 +36,15 @@ describe('executor local do Claude', () => {
     expect(() => parseClaudePromptResult({ stdout: 'não é json', stderr: 'falhou', code: 1 })).toThrow('falhou');
   });
 
+  it('explica que o login do Claude precisa ser feito neste PC quando o OAuth falha', () => {
+    const authFailure: ClaudeRunResult = {
+      stdout: JSON.stringify({ type: 'result', is_error: true, result: 'Failed to authenticate: OAuth session expired and could not be refreshed' }),
+      stderr: '', code: 0,
+    };
+    expect(() => parseClaudePromptResult(authFailure)).toThrow(/claude auth login/);
+    expect(() => parseClaudePromptResult(authFailure)).toThrow(/cada computador/);
+  });
+
   it('cria uma sessão nova com id conhecido e envia o pedido pelo stdin', async () => {
     const seen: Array<{ args: string[]; input: string; cwd: string }> = [];
     const run: ClaudeRunner = async (_bin, args, input, cwd) => {

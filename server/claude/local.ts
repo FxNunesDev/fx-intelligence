@@ -111,7 +111,11 @@ export function parseClaudePromptResult(result: ClaudeRunResult): ClaudePromptRe
     const fromJson = typeof json?.result === 'string' ? json.result.trim() : '';
     const fromStderr = result.stderr.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
     const subtype = typeof json?.subtype === 'string' && json.subtype ? json.subtype : '';
-    throw new Error((fromJson || fromStderr || subtype || tr('Claude falhou.')).slice(0, 500));
+    const detail = (fromJson || fromStderr || subtype || tr('Claude falhou.')).slice(0, 500);
+    if (/Failed to authenticate|OAuth session expired|could not be refreshed|not logged in|Please run \/login/i.test(detail)) {
+      throw new Error(tr('Login do Claude Code expirou ou foi invalidado neste computador. Rode "claude auth login" neste PC — cada computador precisa do próprio login (não copie .credentials.json entre PCs). Detalhe: {0}', [detail]).slice(0, 700));
+    }
+    throw new Error(detail);
   }
   if (!json) throw new Error(tr('Claude não retornou JSON válido.'));
   const answer = typeof json.result === 'string' ? json.result.trim() : '';

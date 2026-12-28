@@ -143,6 +143,29 @@ export function promisesDispatch(text: string): boolean {
   return /\b(?:(?:vou|irei) (?:encaminhar|enviar|pedir ao agente|delegar|indicar ao)|encaminho|encaminhei|deleguei|enviei ao|foi (?:enviad[ao]|delegad[ao]|encaminhad[ao])|agente (?:ja )?(?:recebeu|iniciou))\b/.test(fold(text));
 }
 
+/** Diretor recusou delegar alegando que a sessão está em modo Planejar (o modo limita só as ações dele, não a delegação). */
+export function planModeRefusal(text: string): boolean {
+  const reply = fold(text);
+  if (/\b(?:ainda )?nao enviei\b|\bnao (?:posso|vou|consigo) delegar\b|\bnao deleguei\b/.test(reply)) return true;
+  return /\b(?:modo|sessao|conversa)\b.{0,40}\b(?:planej|somente leitura)\b/.test(reply)
+    && /\b(?:tire|troque|mude|altere|saia|para sair|mudar|pode enviar|pode delegar)\b/.test(reply);
+}
+
+/**
+ * Instrução de subagentes para o agente delegação: só permite quando o CEO pediu
+ * explicitamente e nunca quando pediu para não usar.
+ */
+export function subagentPolicy(request: string): string {
+  const text = fold(request).replace(/\s+/g, ' ');
+  if (/\b(?:nao|nunca|jamais|sem)\s+(?:crie|criar|use|usar|usem)?\s*subagentes?\b/.test(text)) {
+    return 'Não encaminhe a outro agente ou diretor e não crie subagentes.';
+  }
+  const match = /\b(\d{1,2})\s+subagentes?\b/.exec(text) ?? /\bsubagentes?\b/.exec(text);
+  if (!match) return 'Não encaminhe a outro agente ou diretor e não crie subagentes.';
+  const limit = /^\d+$/.test(match[1] ?? '') ? Number(match[1]) : undefined;
+  return `Não encaminhe a outro agente ou diretor. O CEO autorizou subagentes${limit ? ` (use até ${limit})` : ''}: pode criar subagentes para agilizar o trabalho, mas você continua responsável por conferir e entregar o resultado final.`;
+}
+
 export function unverifiedLookup(text: string): boolean {
   const reply = fold(text);
   return /\b(nao (?:achei|encontrei|localizei|tenho acesso|consigo acessar)|envie (?:a|o)|me passe (?:a|o)|informe o caminho|disponibilize)\b/.test(reply)
@@ -281,16 +304,35 @@ export function reportedApprovalFailure(text: string): boolean {
 }
 
 /** Status no início da linha, sozinho ou seguido do texto. Linha que cita dois status é a instrução repetida, não um retorno. */
-const STATUS_LINE = /^FX_STATUS=(OK|ERRO)\b(?!.*FX_STATUS)(?![ \t]+somente se\b)[ \t]*[.:;|\u2013\u2014-]?[ \t]*/gim;
+const STATUS_LINE = () => /^[ \t]*(?:\*\*)?FX_STATUS\s*=\s*([A-Za-zÀ-ÿ]+)(?:\*\*)?(?!.*FX_STATUS)(?![ \t]+somente se\b)[ \t]*[.:;|\u2013\u2014-]?[ \t]*/gim;
+const SUCCESS_STATUS = new Set(['OK', 'CONCLUIDO', 'CONCLUIDA', 'SUCESSO', 'SUCCESS', 'DONE', 'COMPLETO', 'COMPLETA', 'FINALIZADO', 'FEITO']);
+const ERROR_STATUS = new Set(['ERRO', 'ERROR', 'FALHA', 'FAILED', 'FAIL']);
+
+export function delegationStatusToken(token: string): 'OK' | 'ERRO' | undefined {
+  const key = fold(token).replace(/[^a-z]/g, '').toUpperCase();
+  return ERROR_STATUS.has(key) ? 'ERRO' : SUCCESS_STATUS.has(key) ? 'OK' : undefined;
+}
+
+/** Lê e remove as linhas FX_STATUS do retorno (aceita variações como CONCLUÍDO/SUCESSO/DONE). */
+export function readDelegationStatus(raw: string): { status?: 'OK' | 'ERRO'; text: string } {
+  const trimmed = raw.trim();
+  const regex = STATUS_LINE();
+  let status: 'OK' | 'ERRO' | undefined;
+  for (const marker of trimmed.matchAll(regex)) {
+    const parsed = delegationStatusToken(marker[1] ?? '');
+    if (!parsed) continue;
+    if (parsed === 'ERRO') { status = 'ERRO'; break; }
+    status ??= 'OK';
+  }
+  const text = trimmed.replace(STATUS_LINE(), '').trim();
+  return { ...(status ? { status } : {}), text };
+}
 
 /** Retorno do agente: FX_STATUS=OK confirma entrega; bloqueios também impedem a confirmação. */
 export function interpretDelegationResult(raw: string, requireStatus: boolean): { ok: boolean; text: string; error?: string } {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: false, text: '', error: 'O agente não retornou texto.' };
-  const markers = [...trimmed.matchAll(STATUS_LINE)];
-  const status = markers.some(marker => marker[1].toUpperCase() === 'ERRO') ? 'ERRO'
-    : markers[0]?.[1].toUpperCase();
-  const text = trimmed.replace(STATUS_LINE, '').trim();
+  const { status, text } = readDelegationStatus(trimmed);
   if (reportedApprovalFailure(text)) {
     return { ok: false, text, error: 'A execução foi bloqueada por falha na solicitação de aprovação. Confira o resultado antes de retomar.' };
   }

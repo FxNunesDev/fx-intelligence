@@ -6,7 +6,7 @@ import type { AgentInfo, OutboxMessage } from '../../../shared/types';
 import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setHidden, setText } from './dom';
 import { getCodexPrefs, setCodexPrefs } from './codex-prefs';
-import { getClaudePrefs, setClaudePrefs } from './claude-prefs';
+import { getClaudePrefs, getLastClaudePrefs, setClaudePrefs } from './claude-prefs';
 import { folderName, loadWorkerProjects, pcDisplayName, rememberWorkerProject } from './fx-projects';
 import { commonConversationFolders, conversationProjectFolders, isTemporaryConversationFolder, normalizeConversationFolder, preferredConversationRoots, type ConversationFolderCandidate } from './conversation-project-folders';
 import { currentDelegationFailure, currentDirectorFailure, currentDirectorProposal, directorDelegationSummary } from './director-display-state';
@@ -63,9 +63,9 @@ interface FixedAgentView {
 }
 interface HubDelegation {
   id: string; targetKey?: string; targetKind?: string; targetName?: string; project?: string; projectName?: string;
-  status: string; resumeAt?: number; createdAt?: number; startedAt?: number; finishedAt?: number; report?: string; summary?: string; auto?: boolean;
-  instruction?: string; error?: string;
-  agentId?: string; sessionId?: string; threadId?: string; workerId?: string; taskId?: string;
+  status: string; mode?: string; resumeAt?: number; createdAt?: number; startedAt?: number; finishedAt?: number; report?: string; summary?: string; auto?: boolean;
+  instruction?: string; error?: string; waitingFor?: string;
+  agentId?: string; sessionId?: string; threadId?: string; workerId?: string; taskId?: string; mirroredToTaskId?: string;
 }
 interface HubDirectorMessage {
   role: 'ceo' | 'director' | 'system' | 'agent';
@@ -239,6 +239,7 @@ export class ConversationHub implements UiComponent {
   private lastListSig = '';
   private lastMainSig = '';
   private modeSeq = 0;
+  private readonly proposalFeedback = new Map<string, string>();
   private readonly creditNotices = new Map<string, { workerId?: string; taskId?: string; agentId?: string; name: string }>();
   private readonly dismissedCredits = new Set<string>();
   private creditNoticeHost?: HTMLElement;
@@ -957,7 +958,7 @@ export class ConversationHub implements UiComponent {
       if (!this.selected) this.selected = this.tabs[0] ?? this.items[0]?.key ?? null;
       if (this.selected && !this.tabs.includes(this.selected)) this.tabs.push(this.selected);
       const openSig = this.currentOpenProjects().map((project) => `${project.pc}:${project.path}:${project.name}`).join('|');
-      const directorSig = this.directors.map((director) => `${director.id}:${director.name}:${director.modelID ?? ''}:${director.updatedAt ?? 0}:${director.thread?.length ?? 0}:${(director.delegations ?? []).map((delegation) => `${delegation.id}:${delegation.status}:${delegation.taskId ?? ''}:${delegation.agentId ?? ''}:${delegation.sessionId ?? ''}`).join(',')}`).join('|');
+      const directorSig = this.directors.map((director) => `${director.id}:${director.name}:${director.modelID ?? ''}:${director.updatedAt ?? 0}:${director.thread?.length ?? 0}:${(director.delegations ?? []).map((delegation) => `${delegation.id}:${delegation.status}:${delegation.taskId ?? ''}:${delegation.agentId ?? ''}:${delegation.sessionId ?? ''}:${delegation.waitingFor ?? ''}:${delegation.error ?? ''}`).join(',')}`).join('|');
     const listSig = `${JSON.stringify(this.directorQueues)}#${this.workers.map((worker) => `${worker.id}:${worker.status}:${worker.name}`).join('|')}#${openSig}#${this.projectFolders.map((p) => `${p.pc}:${p.path}`).join('|')}#${directorSig}#${this.view}#${this.directorOnly ? 'dir' : ''}#${this.verifyOnly ? 'ver' : ''}#${this.directorsOpen ? 'dopen' : 'dclosed'}#${this.selected ?? ''}#${this.items.map((item) => {
         const verifySig = `${this.isFinishedUnverified(item) ? '!' : ''}:${this.lastReplyAt(item) ?? 0}`;
         const fixed = this.fixedAgentForItem(item);
@@ -1325,10 +1326,10 @@ export class ConversationHub implements UiComponent {
   private mainSignature(item: HubItem): string {
     if (item.kind === 'director') {
       const d = item.director;
- return `director:${d.id}:${d.updatedAt ?? 0}:${d.thread?.length ?? 0}:${(this.directorQueues[d.id] ?? []).map((q) => q.status).join(',')}:${(d.delegations ?? []).map((g) => `${g.id}:${g.status}`).join(',')}`;
+ return `director:${d.id}:${d.updatedAt ?? 0}:${d.thread?.length ?? 0}:${(this.directorQueues[d.id] ?? []).map((q) => q.status).join(',')}:${(d.delegations ?? []).map((g) => `${g.id}:${g.status}:${g.waitingFor ?? ''}:${g.error ?? ''}`).join(',')}:${[...this.proposalFeedback].filter(([id]) => (d.delegations ?? []).some((g) => g.id === id)).map(([id, text]) => `${id}:${text}`).join(',')}`;
     }
     const found = this.delegationFor(item);
-    const directorSig = found ? `${found.director.id}:${found.delegation.id}:${found.delegation.status}` : '';
+    const directorSig = found ? `${found.director.id}:${found.delegation.id}:${found.delegation.status}:${found.delegation.waitingFor ?? ''}:${found.delegation.error ?? ''}` : '';
     const fixed = this.fixedAgentForItem(item);
     const fixedSig = fixed ? `${fixed.id}:${fixed.totalCost}:${fixed.totalTokensIn}:${fixed.totalTokensOut}:${fixed.lastRenewal?.at ?? ''}` : '';
     if (item.kind === 'local') {
@@ -1561,7 +1562,8 @@ export class ConversationHub implements UiComponent {
     for (const director of this.directors) {
       for (const delegation of director.delegations ?? []) {
         if (item.kind === 'fx') {
-          if (!delegation.taskId || delegation.taskId !== item.task.id) continue;
+          const linkedTask = delegation.mirroredToTaskId || delegation.taskId;
+          if (!linkedTask || linkedTask !== item.task.id) continue;
           if (delegation.workerId && delegation.workerId !== item.worker.id) continue;
         } else {
           if (delegation.targetKind === 'fx') continue;
@@ -1611,6 +1613,14 @@ export class ConversationHub implements UiComponent {
     const result = await confirmDirectorDelegation(directorId, delegationId);
     if (!result.ok) this.ctx.announce(result.error);
     await this.refresh();
+    const current = this.directors.find((director) => director.id === directorId)?.delegations?.find((delegation) => delegation.id === delegationId);
+    // Se o cartão já mudou de estado (fila, envio ou falha), o próprio cartão mostra o motivo.
+    if (!result.ok && current && !current.waitingFor && current.status === 'proposed' && current.error === undefined) {
+      this.proposalFeedback.set(delegationId, result.error);
+    } else {
+      this.proposalFeedback.delete(delegationId);
+    }
+    this.lastListSig = '';
     this.lastMainSig = '';
     this.renderList();
     this.renderMain();
@@ -1618,8 +1628,14 @@ export class ConversationHub implements UiComponent {
 
   private async cancelDirectorProposal(directorId: string, delegationId: string): Promise<void> {
     const result = await cancelDirectorDelegation(directorId, delegationId);
-    if (!result.ok) this.ctx.announce(result.error);
+    if (!result.ok) {
+      this.proposalFeedback.set(delegationId, result.error);
+      this.ctx.announce(result.error);
+    } else {
+      this.proposalFeedback.delete(delegationId);
+    }
     await this.refresh();
+    this.lastListSig = '';
     this.lastMainSig = '';
     this.renderList();
     this.renderMain();
@@ -2438,13 +2454,18 @@ export class ConversationHub implements UiComponent {
     const summary = directorDelegationSummary(delegations);
     const proposals = delegations.filter((delegation) => delegation.status === 'proposed');
     const queued = delegations.find((delegation) => delegation.status === 'queued');
+    const waitingProposal = proposals.find((delegation) => delegation.waitingFor);
+    const autoProposal = proposals.find((delegation) => delegation.auto && delegation.mode && !delegation.error);
+    const pendingConfirmation = proposals.some((delegation) => !(delegation.auto && delegation.mode && !delegation.error) && !delegation.waitingFor);
     const stripText = summary.running
       ? tr('{0} delegação(ões) em andamento', [summary.running])
       : queued ? (queued.targetName || tr('Agente')) + ': ' + queuedDelegationLabel(queued.resumeAt)
-      : summary.proposed
+      : waitingProposal ? (waitingProposal.targetName || tr('Agente')) + ': ' + tr('aguardando o agente ficar livre')
+      : autoProposal ? (autoProposal.targetName || tr('Agente')) + ': ' + tr('na fila do agente')
+      : pendingConfirmation
         ? tr('Aguardando você confirmar uma delegação')
         : tr('O diretor planeja e coordena; a execução é dos agentes.');
-    const strip = h('div', { class: `ui-hub__conv-director${summary.proposed && !summary.running ? ' is-proposed' : ''}` },
+    const strip = h('div', { class: `ui-hub__conv-director${(pendingConfirmation || waitingProposal) && !summary.running ? ' is-proposed' : ''}` },
       h('div', { class: 'ui-hub__conv-director-copy' },
         h('strong', { text: `♛ ${tr('Diretoria')} · ${director.name}` }),
         h('span', { text: stripText })),
@@ -2454,26 +2475,39 @@ export class ConversationHub implements UiComponent {
         on: { click: () => this.openDirector(director.id) },
       }));
     const proposalSection = proposals.length ? h('div', { class: 'ui-hub__director-proposals' },
-      ...proposals.map((delegation) => h('div', { class: 'ui-directors__dlg is-proposed' },
-        h('div', { class: 'ui-directors__dlg-head' },
-          h('strong', { text: delegation.targetName || tr('Agente') }),
-          h('span', { class: 'ui-directors__dlg-state is-proposed', text: delegation.error ? tr('Envio incerto') : tr('aguardando confirmação') })),
-        h('small', { class: 'ui-directors__dlg-meta', text: delegation.projectName || delegation.project || '' }),
-        delegation.instruction ? h('p', { class: 'ui-directors__dlg-instruction', text: delegation.instruction }) : null,
-        h('div', { class: 'ui-directors__actions' },
-          h('button', {
-            class: 'ui-directors__primary', type: 'button',
-            text: delegation.error ? tr('Tentar novamente') : tr('Enviar ao agente'),
-            on: { click: () => void this.confirmDirectorProposal(director.id, delegation.id) },
-          }),
-          h('button', {
-            class: 'ui-directors__ghost', type: 'button', text: tr('Cancelar'),
-            on: { click: () => void this.cancelDirectorProposal(director.id, delegation.id) },
-          }),
-          h('button', {
-            class: 'ui-directors__ghost', type: 'button', text: tr('Abrir na Diretoria'),
-            on: { click: () => this.openDirector(director.id) },
-          }))))) : null;
+      ...proposals.map((delegation) => {
+        const feedback = this.proposalFeedback.get(delegation.id);
+        const waiting = delegation.status === 'proposed' && !delegation.error ? delegation.waitingFor : undefined;
+        const auto = !!delegation.auto && !!delegation.mode && !delegation.error;
+        return h('div', { class: 'ui-directors__dlg is-proposed' },
+          h('div', { class: 'ui-directors__dlg-head' },
+            h('strong', { text: delegation.targetName || tr('Agente') }),
+            h('span', {
+              class: 'ui-directors__dlg-state is-proposed',
+              text: delegation.error ? tr('Envio incerto')
+                : waiting ? tr('Aguardando o agente ficar livre')
+                : delegation.auto && delegation.mode ? tr('Na fila do agente')
+                : tr('aguardando confirmação'),
+            })),
+          h('small', { class: 'ui-directors__dlg-meta', text: delegation.projectName || delegation.project || '' }),
+          delegation.instruction ? h('p', { class: 'ui-directors__dlg-instruction', text: delegation.instruction }) : null,
+          waiting ? h('p', { class: 'ui-directors__dlg-wait', text: waiting }) : null,
+          feedback ? h('p', { class: 'ui-directors__error', text: feedback }) : null,
+          h('div', { class: 'ui-directors__actions' },
+            ...(auto ? [] : [h('button', {
+              class: 'ui-directors__primary', type: 'button',
+              text: delegation.error ? tr('Tentar novamente') : tr('Enviar ao agente'),
+              on: { click: () => void this.confirmDirectorProposal(director.id, delegation.id) },
+            })]),
+            h('button', {
+              class: 'ui-directors__ghost', type: 'button', text: tr('Cancelar'),
+              on: { click: () => void this.cancelDirectorProposal(director.id, delegation.id) },
+            }),
+            h('button', {
+              class: 'ui-directors__ghost', type: 'button', text: tr('Abrir na Diretoria'),
+              on: { click: () => this.openDirector(director.id) },
+            })));
+      })) : null;
     const editor = directorModelEditor(director.id, () => {
       void this.refresh().then(() => { this.lastMainSig = ''; this.renderList(); this.renderMain(); });
     });
@@ -3462,11 +3496,13 @@ export class ConversationHub implements UiComponent {
     try {
       const context = await this.localHandoff(current);
       const prompt = `${context ? `[CONTEXTO DA CONVERSA ANTERIOR]\n${context}\n[FIM DO CONTEXTO]\n\n` : ''}${tr('Continue esta conversa de onde parou, sem repetir o que já foi feito.')}`;
+      let createdClaudeSession = '';
+      let createdCodexThread = '';
       if (target === 'claude') {
         const modelsRes = await fetch('/api/claude/models', { cache: 'no-store' });
         const modelsBody = (await modelsRes.json().catch(() => ({}))) as { models?: unknown[] };
         const list = normalizeCodexModels(modelsBody.models ?? []);
-        const prefs = getClaudePrefs(current.sessionId);
+        const prefs = getClaudePrefs(current.sessionId) ?? getLastClaudePrefs();
         const selection = resolveCodexSelection(list, prefs?.model ?? 'sonnet', prefs?.effort ?? 'medium');
         const chosen = selection?.modelID ?? list[0]?.id ?? 'sonnet';
         const effort = selection?.effort ?? resolveModelEffort(list.find((item) => item.id === chosen), 'medium');
@@ -3481,9 +3517,12 @@ export class ConversationHub implements UiComponent {
             mode: current.mode === 'plan' ? 'plan' : 'build',
           }),
         });
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        const body = (await res.json().catch(() => ({}))) as { error?: string; threadId?: string };
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-        this.ctx.announce(tr('Conversa continuada no Claude. O novo agente aparece na lista; selecione-o para seguir.'));
+        createdClaudeSession = body.threadId ?? '';
+        // A nova sessão já nasce com o modelo/nível escolhidos (inclusive o último nível usado no Claude).
+        if (createdClaudeSession) setClaudePrefs(createdClaudeSession, { model: chosen, ...(effort ? { effort } : {}) });
+        this.ctx.announce(tr('Conversa continuada no Claude ({0}{1}).', [friendlyModelLabel(chosen), effort ? ` · ${effort}` : '']));
       } else if (target === 'codex') {
         const prefs = getCodexPrefs(current.sessionId);
         const codexRes = await fetch('/api/codex/models', { cache: 'no-store' });
@@ -3499,9 +3538,10 @@ export class ConversationHub implements UiComponent {
             mode: current.mode === 'plan' ? 'plan' : 'build',
           }),
         });
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        const body = (await res.json().catch(() => ({}))) as { error?: string; threadId?: string };
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-        this.ctx.announce(tr('Conversa continuada no Codex. O novo agente aparece na lista; selecione-o para seguir.'));
+        createdCodexThread = body.threadId ?? '';
+        this.ctx.announce(tr('Conversa continuada no Codex.'));
       } else {
         const modelsRes = await fetch('/api/opencode/models?directory=' + encodeURIComponent(directory), { cache: 'no-store' });
         const modelsBody = (await modelsRes.json().catch(() => ({}))) as { models?: unknown[] };
@@ -3524,6 +3564,23 @@ export class ConversationHub implements UiComponent {
         if (body.sessionId) window.dispatchEvent(new CustomEvent('hub:open-agent', { detail: { agentId: `opencode:${body.sessionId}` } }));
       }
       await this.refresh();
+      if (createdClaudeSession || createdCodexThread) {
+        // Abre sozinho a nova sessão (o agente novo pode levar um ciclo do observador para aparecer).
+        const wanted = createdClaudeSession || createdCodexThread;
+        const openNew = (): boolean => {
+          const found = this.items.find((item) => item.kind === 'local' && item.agent.sessionId === wanted);
+          if (!found || found.kind !== 'local') return false;
+          window.dispatchEvent(new CustomEvent('hub:open-agent', { detail: { agentId: found.agent.id } }));
+          return true;
+        };
+        if (!openNew()) {
+          for (let attempt = 0; attempt < 4; attempt++) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1200));
+            await this.refresh();
+            if (openNew()) break;
+          }
+        }
+      }
     } catch (error) {
       this.ctx.announce(error instanceof Error ? error.message : tr('Não foi possível trocar o motor.'));
     }
@@ -4365,12 +4422,12 @@ export class ConversationHub implements UiComponent {
   }
 
   /** Troca o motor mantendo a mesma tarefa/conversa; o contexto vai na próxima mensagem. */
-  private async switchEngine(worker: FxWorker, task: FxTask, target: 'codex' | 'opencode' | 'claude', choice?: ModelOption, codexModel = '', effort = '', options: { autoResume?: boolean } = {}): Promise<void> {
+  private async switchEngine(worker: FxWorker, task: FxTask, target: 'codex' | 'opencode' | 'claude', choice?: ModelOption, codexModel = '', effort = '', options: { autoResume?: boolean } = {}): Promise<boolean> {
     const live = this.items.find((item): item is Extract<HubItem, { kind: 'fx' }> => item.kind === 'fx' && item.task.id === task.id)?.task ?? task;
     if (['starting', 'working', 'waiting'].includes(live.state)) {
       this.ctx.announce(tr('Há um turno ativo. Aguarde terminar para trocar o motor.'));
       this.renderMain();
-      return;
+      return false;
     }
     const projectBrief = await fetch(`/api/memory/brief?project=${encodeURIComponent(live.project)}&limit=5`, { cache: 'no-store' })
       .then((res) => res.ok ? res.json() as Promise<{ text?: string }> : { text: '' })
@@ -4414,17 +4471,18 @@ export class ConversationHub implements UiComponent {
         this.lastMainSig = '';
         this.renderMain();
       }
+      return true;
     } catch (error) {
       this.ctx.announce(error instanceof Error ? error.message : tr('Não foi possível trocar o motor.'));
       this.renderMain();
+      return false;
     }
   }
 
   /**
-   * Dois dropdowns: MOTOR (Codex/OpenCode) e MODELO do motor escolhido.
-   * - Mesmo motor da conversa: a troca vale na hora (Codex no próximo turno).
-   * - Outro motor: escolher um modelo abre a Nova conversa no mesmo PC/projeto,
-   *   porque o thread atual não muda de motor.
+   * Motor, modelo e nível da conversa do Worker, no mesmo thread/tarefa.
+   * - Mesmo motor: a troca vale no próximo turno.
+   * - Outro motor: Claude/Codex trocam na hora com o modelo/nível escolhidos; OpenCode espera escolher o modelo.
    */
   private engineModelControl(worker: FxWorker, task: FxTask): HTMLElement {
     const currentEngine: 'codex' | 'opencode' | 'claude' = task.engine === 'codex' ? 'codex' : task.engine === 'claude' ? 'claude' : 'opencode';
@@ -4434,7 +4492,7 @@ export class ConversationHub implements UiComponent {
     claudeOption.disabled = !claudeAvailable;
     engine.append(new Option(tr('Codex'), 'codex'), claudeOption, new Option(tr('OpenCode'), 'opencode'));
     engine.value = currentEngine;
-    engine.title = tr('Escolha o motor. Ao escolher um modelo do outro motor, abre uma nova conversa.');
+    engine.title = tr('Escolha o motor. A troca vale nesta mesma conversa; o contexto segue na próxima mensagem.');
     const providerFilter = h('select', { class: 'ui-hub__model ui-hub__provider', attrs: { 'aria-label': tr('Filtrar por provedor'), title: tr('Filtrar modelos por provedor') } }) as HTMLSelectElement;
     const model = h('select', { class: 'ui-hub__model', attrs: { 'aria-label': tr('Modelo') } }) as HTMLSelectElement;
     const effort = h('select', { class: 'ui-hub__model ui-hub__effort', attrs: { 'aria-label': tr('Nível de raciocínio') } }) as HTMLSelectElement;
@@ -4652,7 +4710,27 @@ export class ConversationHub implements UiComponent {
       model.disabled = false;
     };
     const selectedEngine = (): 'codex' | 'opencode' | 'claude' => engine.value === 'codex' ? 'codex' : engine.value === 'claude' ? 'claude' : 'opencode';
-    engine.addEventListener('change', () => fillModels(selectedEngine()));
+    const switchToEngine = async (target: 'claude' | 'codex'): Promise<void> => {
+      const list = target === 'claude' ? claudeList : codexList;
+      const selection = resolveCodexSelection(list, model.value, effort.value);
+      const modelId = selection?.modelID ?? (target === 'claude' ? model.value : realCodexModelId(model.value));
+      const level = selection?.effort ?? effort.value;
+      engine.disabled = true;
+      model.disabled = true;
+      effort.disabled = true;
+      const ok = await this.switchEngine(worker, task, target, undefined, modelId, level);
+      if (!ok) {
+        engine.disabled = false;
+        model.disabled = !model.options.length;
+        effort.disabled = !effort.options.length;
+      }
+    };
+    engine.addEventListener('change', () => {
+      const target = selectedEngine();
+      fillModels(target);
+      if (target === currentEngine || target === 'opencode') return;
+      void switchToEngine(target);
+    });
     providerFilter.addEventListener('change', () => fillModels('opencode', true));
     model.addEventListener('change', () => {
       if (engine.value !== currentEngine) {
@@ -4705,12 +4783,14 @@ export class ConversationHub implements UiComponent {
       void applyOpenCode(choice, choiceState === 'paid', effort.value);
     });
     effort.addEventListener('change', () => {
-      if (engine.value === currentEngine && currentEngine === 'claude') {
+      // Outro motor: Claude/Codex já estão trocando pelo seletor de motor; OpenCode espera escolher o modelo.
+      if (engine.value !== currentEngine) return;
+      if (currentEngine === 'claude') {
         fillClaudeEfforts(effort.value);
         void applyClaude(model.value, effort.value);
         return;
       }
-      if (engine.value === currentEngine && currentEngine === 'opencode') {
+      if (currentEngine === 'opencode') {
         const live = this.items.find((item): item is Extract<HubItem, { kind: 'fx' }> => item.kind === 'fx' && item.task.id === task.id)?.task ?? task;
         live.effort = effort.value;
         this.ctx.announce(effort.value
@@ -4785,7 +4865,9 @@ export class ConversationHub implements UiComponent {
       const modelId = selection?.modelID ?? model.value;
       const level = selection?.effort ?? effort.value;
       setClaudePrefs(agent.sessionId, { ...getClaudePrefs(agent.sessionId), ...(modelId ? { model: modelId } : {}), ...(level ? { effort: level } : {}) });
-      this.ctx.announce(tr('Modelo alterado para {0}{1}.', [modelId ? friendlyModelLabel(modelId) : tr('padrão'), level ? ` · ${level}` : '']));
+      if (modelId && [...model.options].some((option) => option.value === modelId)) model.value = modelId;
+      if (level && [...effort.options].some((option) => option.value === level)) effort.value = level;
+      this.ctx.announce(tr('Claude: {0}{1}. Vale na próxima mensagem.', [modelId ? friendlyModelLabel(modelId) : tr('padrão'), level ? ` · ${level}` : '']));
     };
     const fill = (): void => {
       model.replaceChildren(new Option(tr('Padrão do Claude'), ''));

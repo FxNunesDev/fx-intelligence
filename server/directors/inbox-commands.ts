@@ -4,7 +4,8 @@ import { parsePromptImages } from '../../shared/prompt-images';
 import { createHash } from 'node:crypto';
 import type { AuditSink } from '../audit/journal';
 
-export const DIRECTOR_SEND_TIMEOUT_MS = 10 * 60_000;
+/** Maior que o prazo de 15 min do OpenCode local (waitOpenCodeAnswer), para não cortar um turno legítimo. */
+export const DIRECTOR_SEND_TIMEOUT_MS = 20 * 60_000;
 
 /** Conversas comuns são processadas pelo servidor, inclusive quando uma aba antiga está aberta. */
 export function isServerOwnedInboxCommand(inbox: DirectorInbox, id: string, raw: unknown): boolean {

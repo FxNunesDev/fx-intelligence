@@ -1,4 +1,4 @@
-import { lookupGuide, noDispatch } from '../shared/director-handoff';
+import { lookupGuide, noDispatch, subagentPolicy } from '../shared/director-handoff';
 import { discoveryHints } from './directors/discovery';
 // Servidor do FX Intelligence: observa as sessões abertas do Claude Code (todas as contas),
 // mantém o modelo do escritório e transmite via SSE. Sem dependências de runtime.
@@ -48,7 +48,7 @@ import { createPushService } from './push/service';
 import { PermissionRegistry } from './permissions/registry';
 import { codexAccountOf } from './codex/http';
 import { openCodexWindow } from './codex/open';
-import { codexModels, codexPrompt } from './codex/local';
+import { codexModels, codexPrompt, codexThreadLockHeld } from './codex/local';
 import { claudeModels, claudePrompt, type ClaudePromptInput } from './claude/local';
 import { HOOK_KEY_FILE, loadHookKey } from './codex/key';
 import { createCodexQueueRunner } from './messages/codex';
@@ -102,7 +102,7 @@ import { repairDirectorInbox } from './directors/inbox-commands';
 import { startHandoffRunner, type HandoffDispatchInput, type HandoffDispatchOutcome, type HandoffTarget } from './directors/handoff-runner';
 import { projectHandoffContext } from '../shared/project-handoff-context';
 import { buildHandoffRoster, handoffRosterText } from './directors/roster';
-import { decodeWorkerAnswer, sendToFixedAgent, watchWorkerDelegation } from './directors/worker-delivery';
+import { decodeWorkerAnswer, reusableAgentTaskForTarget, sendToFixedAgent, watchWorkerDelegation } from './directors/worker-delivery';
 import { directorTaskMatches, isDirectorExecutor, recoverExactDirectorTask } from './directors/binding';
 import { buildHandoffPrompt } from '../shared/director-handoff';
 import { modelPriceState } from '../shared/model-normalize';
@@ -110,6 +110,9 @@ import { parseEngineQuota } from '../shared/engine-quota';
 import type { AccountUsage } from '../shared/types';
 import { selectOpenCodeDelegationModel, type DelegationModelPreference } from '../shared/opencode-delegation';
 import { DirectorStore } from './directors/store';
+import { outcomeFromAnswer, reconcileDelegations } from './directors/reconcile';
+import { observeOpenCodeSession, reconcileLocalDelegations, type LocalDelegationObserver } from './directors/local-delivery';
+import { mirrorDelegationsToVisibleAgentTasks } from './directors/visible-mirror';
 import { ProjectDocStore } from './directors/docs';
 import { ArchivedSessionStore } from './archived';
 import { FixedAgentStore, type FixedAgentRecord, type FixedAgentRef, type FixedAgentView } from './fixed-agents';
@@ -784,6 +787,99 @@ const projectCatalogRoutes = createProjectCatalogRoutes({
 });
 
 const directorInbox = new DirectorInbox(join(config.dataDir, 'director-inbox.json'));
+// Execuções locais de Codex em andamento neste processo (cancelamento e observação ao vivo).
+const liveLocalCodex = new Map<string, AbortController>();
+
+/** Última resposta do assistente no rollout de um thread Codex, posterior ao início desta delegação. */
+function codexTranscriptAssistant(threadId: string, since: number): { text: string; at: number } | undefined {
+  if (!history) return undefined;
+  for (const account of accounts.entriesOf('codex')) {
+    const resolved = history.resolve(account.id, threadId);
+    if (!('path' in resolved) || !resolved.path) continue;
+    try {
+      const parser = resolved.createParser();
+      let last: { text: string; at: number } | undefined;
+      for (const line of readFileSync(resolved.path, 'utf8').split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        for (const entry of parser.push(line)) {
+          if (entry.kind !== 'assistant') continue;
+          const text = entry.text.trim();
+          if (!text || entry.at < since - 1_500) continue;
+          last = { text, at: entry.at };
+        }
+      }
+      if (last) return last;
+    } catch { /* tenta outra conta */ }
+  }
+  return undefined;
+}
+
+const localDelegationObserver: LocalDelegationObserver = {
+  async opencode(delegation) {
+    if (delegation.targetKind !== 'local-opencode' || !opencode || !delegation.sessionId) return undefined;
+    return observeOpenCodeSession(opencode, delegation.sessionId, delegation.startedAt ?? delegation.createdAt);
+  },
+  async codex(delegation) {
+    if (delegation.targetKind !== 'local-codex') return undefined;
+    const threadId = delegation.threadId ?? delegation.sessionId;
+    if (liveLocalCodex.has(delegation.id)) return { state: 'working', ...(threadId ? { sessionId: threadId } : {}) };
+    if (!threadId) return undefined;
+    if (!codexBin) return { state: 'stalled', error: 'Codex local indisponível neste servidor; aguardando reconciliação.' };
+    const homes = accounts.entriesOf('codex').map((account) => account.dir);
+    if (codexThreadLockHeld(homes, threadId)) return { state: 'working', sessionId: threadId };
+    const found = codexTranscriptAssistant(threadId, delegation.startedAt ?? delegation.createdAt);
+    if (!found) return { state: 'stalled', error: 'Transcript do Codex ainda sem resposta desta delegação.', sessionId: threadId };
+    const outcome = outcomeFromAnswer(found.text);
+    if (outcome.kind === 'done') return { state: 'done', result: outcome.result, summary: outcome.summary, at: found.at, sessionId: threadId };
+    if (outcome.kind === 'failed') return { state: 'failed', result: outcome.result, error: outcome.error, at: found.at, sessionId: threadId };
+    return { state: 'stalled', error: outcome.error, sessionId: threadId };
+  },
+};
+
+// Alerta único para delegação sem retorno confirmado por muito tempo (divergência real, não falha terminal).
+const stalledAlerted = new Set<string>();
+const STALLED_ALERT_MS = 10 * 60_000;
+function alertStalledDelegations(now = Date.now()): void {
+  for (const director of directors.list()) {
+    for (const d of director.delegations) {
+      if (!d.id.startsWith('dlg_h_')) continue;
+      if (['dispatching', 'sent', 'working'].includes(d.status) && d.stalledAt && now - d.stalledAt >= STALLED_ALERT_MS) {
+        if (stalledAlerted.has(d.id)) continue;
+        stalledAlerted.add(d.id);
+        log.warn(`Diretoria: delegação ${d.id} para ${d.targetName} estagnada há ${Math.round((now - d.stalledAt) / 60_000)} min: ${d.stallReason || 'sem retorno confirmado'}`);
+      } else {
+        stalledAlerted.delete(d.id);
+      }
+    }
+  }
+}
+
+// Fonte única do andamento das delegações do servidor (dlg_h_*): reconcilia tarefa/eventos → estado.
+const delegationReconciler = setInterval(() => {
+  try {
+    const changed = reconcileDelegations({ directors, workers: fxWorkers });
+    if (changed) log.info(`Diretoria: ${changed} delegação(ões) reconciliada(s) com o Worker.`);
+    const mirrored = mirrorDelegationsToVisibleAgentTasks({
+      directors, workers: fxWorkers, fixed: fixedAgents.list(),
+    });
+    if (mirrored) log.info(`Diretoria: ${mirrored} execução(ões) espelhada(s) na conversa real do agente.`);
+    alertStalledDelegations();
+  } catch (error) {
+    log.warnOnce('director-reconcile', `Falha ao reconciliar delegações: ${errMsg(error)}`);
+  }
+}, 3_000);
+delegationReconciler.unref();
+// Acompanha delegações locais (OpenCode/Codex) sem bloquear o dispatch e sobrevive a reinício.
+let localReconciling = false;
+const localDelegationReconciler = setInterval(() => {
+  if (localReconciling) return;
+  localReconciling = true;
+  void reconcileLocalDelegations({ directors, local: localDelegationObserver })
+    .then((changed) => { if (changed) log.info(`Diretoria: ${changed} delegação(ões) local(is) reconciliada(s).`); })
+    .catch((error) => log.warnOnce('director-local-reconcile', `Falha ao reconciliar delegações locais: ${errMsg(error)}`))
+    .finally(() => { localReconciling = false; });
+}, 3_000);
+localDelegationReconciler.unref();
 // A recuperação roda no painel mesmo sem uma aba de Conversas aberta.
 const directorRecovery = setInterval(() => {
   try {
@@ -954,7 +1050,7 @@ function handoffAgentPrompt(director: import('./directors/store').DirectorRecord
     `Projeto: ${target.projectName} (${target.project}).`,
     projectHandoffContext(projectCatalogStore?.listProjects() ?? [], target.workerId ?? director.pc, target.project, [instruction, request ?? ''].join('\n')),
     lookupGuide,
-    'Execute e confira pessoalmente. Não encaminhe a outro agente ou diretor e não crie subagentes. Se houver impedimento, informe o motivo e a pendência real.',
+    'Execute e confira pessoalmente. ' + subagentPolicy(`${instruction}\n${request ?? ''}`) + ' Se houver impedimento, informe o motivo e a pendência real.',
     '',
     instruction,
     request ? `Pedido original do usuário, para preservar limites e referências:\n${request}` : '',
@@ -1278,20 +1374,65 @@ async function dispatchHandoffDelegation(input: HandoffDispatchInput): Promise<H
   const { director, target, mode, update } = input;
   if (isDirectorExecutor(directors.list().map(item => item.ref), target))
     throw new Error('O destino é uma sessão de diretor. Escolha um agente executor.');
-  const prompt = handoffAgentPrompt(director, target, input.instruction, mode, input.request);
+  // Marcador imutável da delegação: o vínculo com a tarefa/sessão é sempre por ele, nunca por ID antigo.
+  const markedInstruction = `[FX:${input.delegationId}]\n${input.instruction}`;
+  const prompt = handoffAgentPrompt(director, target, markedInstruction, mode, input.request);
   if (target.targetKind === 'local-codex') {
     if (!codexBin) throw new Error('Codex local indisponível neste servidor.');
     // A delegação nunca entra no thread direto do CEO com o agente: usa contexto próprio da Diretoria.
     const previous = previousIsolatedDelegation(director, target);
-    const threadId = previous?.targetKind === 'local-codex' ? previous.threadId ?? previous.sessionId : undefined;
-    update({ status: 'working', isolated: true, ...(threadId ? { threadId, sessionId: threadId } : {}) });
-    const result = await codexPrompt(codexBin, {
-      directory: target.project, ...(threadId ? { threadId } : {}), prompt,
-      ...(target.modelID ? { model: target.modelID } : {}), ...(target.effort ? { effort: target.effort } : {}),
-      mode, ...(input.files?.length ? { files: input.files } : {}), timeoutMs: 10 * 60_000,
-    });
-    if (result.threadId) update({ threadId: result.threadId, sessionId: result.threadId, isolated: true });
-    return { result: result.answer };
+    let threadId = previous?.targetKind === 'local-codex' ? previous.threadId ?? previous.sessionId : undefined;
+    const startedAt = Date.now();
+    update({ status: 'working', isolated: true, startedAt, ...(threadId ? { threadId, sessionId: threadId } : {}) });
+    const controller = new AbortController();
+    liveLocalCodex.set(input.delegationId, controller);
+    const bin = codexBin;
+    void (async () => {
+      try {
+        const result = await codexPrompt(bin, {
+          directory: target.project, ...(threadId ? { threadId } : {}), prompt,
+          ...(target.modelID ? { model: target.modelID } : {}), ...(target.effort ? { effort: target.effort } : {}),
+          mode, ...(input.files?.length ? { files: input.files } : {}), timeoutMs: 12 * 60 * 60_000,
+          signal: controller.signal,
+          onThreadId: (id: string) => {
+            threadId = id;
+            update({ threadId: id, sessionId: id, isolated: true });
+          },
+        });
+        if (controller.signal.aborted) return;
+        if (result.threadId && result.threadId !== threadId) {
+          threadId = result.threadId;
+          update({ threadId, sessionId: threadId, isolated: true });
+        }
+        const raw = (result.answer ?? '').trim();
+        if (!raw) {
+          update({ stalledAt: Date.now(), stallReason: 'Codex não retornou texto; aguardando reconciliação.' });
+          return;
+        }
+        const outcome = outcomeFromAnswer(raw);
+        if (outcome.kind === 'done') {
+          update({ status: 'done', result: outcome.result, summary: outcome.summary, error: '', failureKind: '',
+            stalledAt: undefined, stallReason: '', resultStatus: 'ok', resultAt: Date.now(), finishedAt: Date.now() });
+        } else if (outcome.kind === 'failed') {
+          update({ status: 'failed', result: outcome.result, error: outcome.error, failureKind: 'executor',
+            stalledAt: undefined, stallReason: '', resultStatus: 'error', resultAt: Date.now(), finishedAt: Date.now() });
+        } else {
+          update({ stalledAt: Date.now(), stallReason: outcome.error });
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const message = error instanceof Error ? error.message : String(error);
+        if (/Tempo de espera|não respondeu no prazo|interrompido/i.test(message)) {
+          update({ stalledAt: Date.now(), stallReason: 'Tempo do executor local esgotado; aguardando reconciliação.' });
+        } else {
+          update({ status: 'failed', error: message, failureKind: 'executor', finishedAt: Date.now(),
+            stalledAt: undefined, stallReason: '' });
+        }
+      } finally {
+        if (liveLocalCodex.get(input.delegationId) === controller) liveLocalCodex.delete(input.delegationId);
+      }
+    })();
+    return { started: true };
   }
   if (target.targetKind === 'local-opencode') {
     if (!opencode) throw new Error('OpenCode local indisponível neste servidor.');
@@ -1312,12 +1453,13 @@ async function dispatchHandoffDelegation(input: HandoffDispatchInput): Promise<H
       if (!created?.id) throw new Error('OpenCode não retornou a sessão isolada da Diretoria.');
       sessionId = created.id;
     }
-    update({ status: 'working', sessionId, isolated: true });
     const startedAt = Date.now();
+    update({ status: 'working', sessionId, isolated: true, startedAt });
     const variant = target.effort && target.effort !== 'default' ? target.effort : undefined;
     await opencode.switchAgent(sessionId, mode);
     await opencode.prompt(sessionId, prompt, input.files?.length ? input.files : undefined, variant);
-    return { result: await waitOpenCodeAnswer(sessionId, startedAt, 10 * 60_000, true) };
+    // O acompanhamento é do reconciliador local (sobrevive a reinício e nunca marca falha por tempo).
+    return { started: true };
   }
   if (target.targetKind === 'fx') {
     const workerId = target.workerId;
@@ -1333,16 +1475,24 @@ async function dispatchHandoffDelegation(input: HandoffDispatchInput): Promise<H
           : target.targetName + ' registrou nova atividade. Aguardando resposta.' });
     };
     if (target.taskId) {
-      // A conversa direta do agente fica intacta. A Diretoria executa em tarefa/sessão própria
-      // (oculta do painel), reutilizada nas próximas delegações ao mesmo agente para manter continuidade.
+      // Qualquer agente existente escolhido no roster recebe a delegação na conversa/sessão real dele.
+      // É o que mantém visível o que ele executou por último e preserva a continuidade do contexto.
+      const existingTask = reusableAgentTaskForTarget(fxWorkers, target);
+      if (existingTask) {
+        await sendToFixedAgent(fxWorkers, {
+          directorName: director.name, agentName: existingTask.agentName || target.targetName,
+          taskId: existingTask.id, delegationId: input.delegationId, trace: input.trace, target,
+          instruction: markedInstruction, prompt, mode, files: input.files, update, progress,
+        });
+        return { started: true };
+      }
       const fixedRecord = fixedAgents.list().find((record) => record.direct.kind === 'fx'
         && record.direct.workerId === workerId && record.direct.taskId === target.taskId);
       const fixedDirect = fixedRecord?.direct.kind === 'fx' ? fixedRecord.direct : undefined;
-      // Agente fixo: a delegação entra na tarefa/sessão real dele, visível em tempo real na
-      // conversa do CEO; não cria tarefa isolada paralela (nem um "outro agente" com o mesmo nome).
+      // Agente fixo com vínculo legado/arquivado: mantém o erro explícito em vez de criar outro agente.
       if (fixedRecord && fixedDirect) {
         await sendToFixedAgent(fxWorkers, { directorName: director.name, agentName: fixedRecord.name, taskId: fixedDirect.taskId,
-          delegationId: input.delegationId, trace: input.trace, target, instruction: input.instruction, prompt, mode,
+          delegationId: input.delegationId, trace: input.trace, target, instruction: markedInstruction, prompt, mode,
           files: input.files, update, progress });
         return { started: true };
       }
@@ -1369,7 +1519,7 @@ async function dispatchHandoffDelegation(input: HandoffDispatchInput): Promise<H
         if (!result || result.ok === false)
           throw new Error(typeof result?.error === 'string' ? result.error : 'Worker recusou o prompt.');
         update({ status: 'working', taskId: reusable.id, workerId, sessionId: reusable.sessionId, isolated: true });
-        void watchWorkerDelegationTask({ workerId, taskId: reusable.id, startedAt, priorAnswerCount, update, progress });
+        void watchWorkerDelegationTask({ workerId, taskId: reusable.id, startedAt, priorAnswerCount, delegationId: input.delegationId, update, progress });
         return { started: true };
       }
       const targetTask = target.taskId ? fxWorkers.task(target.taskId) : undefined;
@@ -1404,7 +1554,7 @@ async function dispatchHandoffDelegation(input: HandoffDispatchInput): Promise<H
         ...(typeof result.provider === 'string' ? { provider: result.provider } : {}),
       });
       update({ status: 'working', taskId: task.id, workerId, ...(sessionId ? { sessionId } : {}), isolated: true });
-      void watchWorkerDelegationTask({ workerId, taskId: task.id, startedAt, priorAnswerCount: 0, update, progress });
+      void watchWorkerDelegationTask({ workerId, taskId: task.id, startedAt, priorAnswerCount: 0, delegationId: input.delegationId, update, progress });
       return { started: true };
     }
     const startedAt = Date.now();
@@ -1432,13 +1582,52 @@ async function dispatchHandoffDelegation(input: HandoffDispatchInput): Promise<H
       ...(typeof result.provider === 'string' ? { provider: result.provider } : {}),
     });
     update({ status: 'working', taskId: task.id, workerId, ...(sessionId ? { sessionId } : {}) });
-    void watchWorkerDelegationTask({ workerId, taskId: task.id, startedAt, priorAnswerCount: 0, update, progress });
+    void watchWorkerDelegationTask({ workerId, taskId: task.id, startedAt, priorAnswerCount: 0, delegationId: input.delegationId, update, progress });
     return { started: true };
   }
   throw new Error('Tipo de alvo de delegação desconhecido.');
 }
 
-startHandoffRunner({
+/** Comando de cancelamento no servidor: resolve a tarefa/sessão oficial pela delegação, nunca pelo cliente. */
+async function cancelDirectorDelegation(directorId: string, delegationId: string): Promise<{ ok: boolean; error?: string; warning?: string }> {
+  const director = directors.get(directorId);
+  const delegation = director?.delegations.find((item) => item.id === delegationId);
+  if (!director || !delegation) return { ok: false, error: 'Delegação não encontrada.' };
+  if (delegation.status === 'cancelled') return { ok: true };
+  if (delegation.status === 'done' || delegation.status === 'failed') return { ok: false, error: 'Delegação já encerrada.' };
+  let task = delegation.targetKind === 'fx' && delegation.workerId && delegation.taskId
+    ? fxWorkers.task(delegation.taskId) : undefined;
+  if (task && (task.workerId !== delegation.workerId)) task = undefined;
+  if (delegation.targetKind === 'fx' && delegation.workerId && !task) {
+    const marker = `[FX:${delegation.id}]`;
+    task = fxWorkers.allTasksFor(delegation.workerId)
+      .filter((candidate) => (candidate.prompt ?? '').includes(marker)
+        || fxWorkers.taskHistory(candidate.id).some((event) => event.kind === 'user' && (event.text ?? '').includes(marker)))
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0];
+  }
+  // O estado terminal vem antes: watcher/reconciliador não podem transformar o cancelamento em falha.
+  const updated = directors.updateDelegation(directorId, delegation.id, {
+    status: 'cancelled', error: '', waitingFor: '', stalledAt: undefined, stallReason: '', finishedAt: Date.now(),
+  });
+  if (!updated) return { ok: false, error: 'Não foi possível cancelar a delegação.' };
+  let warning: string | undefined;
+  if (delegation.targetKind === 'fx' && delegation.workerId && task && ['starting', 'working', 'waiting'].includes(task.state)) {
+    try {
+      const result = await fxWorkers.enqueue(delegation.workerId, 'cancel', {
+        taskId: task.id, sessionId: task.sessionId ?? delegation.sessionId ?? '', project: task.project,
+      }, 15_000);
+      if (result?.ok === false) warning = typeof result.error === 'string' ? result.error : 'O Worker recusou o cancelamento.';
+      else fxWorkers.updateTask(task.id, { state: 'interrupted', error: 'Cancelada pelo painel.' });
+    } catch (error) { warning = errMsg(error); }
+  } else if (delegation.targetKind === 'local-opencode' && delegation.sessionId && opencode) {
+    try { await opencode.interruptSession(delegation.sessionId); } catch (error) { warning = errMsg(error); }
+  } else if (delegation.targetKind === 'local-codex') {
+    liveLocalCodex.get(delegation.id)?.abort();
+  }
+  return warning ? { ok: true, warning } : { ok: true };
+}
+
+const handoffRunner = startHandoffRunner({
   inbox: directorInbox, directors, audit: audit.record,
   warn: message => log.warn(message),
   roster: handoffRoster,
@@ -1457,6 +1646,7 @@ startHandoffRunner({
         ? 'Você coordena os agentes deste computador. Este pedido é uma CONVERSA/CONSULTA com o CEO: responda diretamente com sua análise, proposta de processo, dúvidas e próximos passos. Não encaminhe, não use bloco de delegação e não diga que vai delegar agora.'
         : 'Você coordena os agentes deste computador. Responda diretamente a perguntas. Quando o CEO pedir uma investigação ou execução, escolha diretamente o agente executor disponível e encaminhe o trabalho com um bloco de delegação. Não diga que executou antes de receber o resultado.',
       'REGRA FIXA: nunca encaminhe a outro diretor nem use outro agente como intermediário. O pedido do CEO deve ser delegado diretamente ao agente executor que vai resolver a tarefa.',
+      'REGRA FIXA: o modo Planejar do diretor limita apenas as SUAS próprias ações (você não edita arquivos nem executa comandos). Ele NÃO impede delegar execução: quando o CEO pedir para implementar, executar, corrigir ou configurar, você DEVE devolver o bloco delegacao ao agente executor com "modo":"build" neste mesmo turno. Nunca peça ao CEO para tirar você do modo Planejar nem para colar o texto em outro agente.',
       'REGRA FIXA: se o CEO citar um agente pelo nome ou disser que quem tratou/extraiu o assunto foi ela/ele, delegue SOMENTE a esse agente; nunca reenvie o mesmo assunto ao agente reclamado. Agentes marcados AGENTE FIXO são os titulares do projeto e têm prioridade.',
       'REGRA FIXA: o estado escrito na lista é o real. Agente com última execução com falha pode receber nova tentativa. Agente SEM COTA também pode receber: o painel guarda o pedido e envia sozinho quando a cota voltar. Nunca diga que um agente listado não existe nem suponha a causa de uma falha; use o motivo da lista.',
       'REGRA FIXA: alvos com estado working/waiting/starting estão OCUPADOS e não podem receber delegação agora. Se o CEO disser que um agente está ocupado ou pedir outro agente, nunca escolha esse agente: use outro agente ocioso (idle) ou responda explicando que é preciso aguardar. Se o CEO disser para primeiro conversar/desenvolver com ele e só depois delegar, responda aqui sem delegar.',
@@ -1505,7 +1695,7 @@ startHandoffRunner({
       const variant = director.effort && director.effort !== 'default' ? director.effort : undefined;
       await opencode.switchAgent(sessionId, directorMode);
       await opencode.prompt(sessionId, prompt, item.files?.length ? item.files : undefined, variant);
-      return await waitOpenCodeAnswer(sessionId, startedAt, 180_000, true);
+      return await waitOpenCodeAnswer(sessionId, startedAt, 15 * 60_000, true);
     }
     if (director.ref.kind !== 'fx') throw new Error('Executor do diretor indisponível.');
     const workerId = director.ref.workerId;
@@ -1563,6 +1753,8 @@ const api = createApiHandler({
   share,
   directors,
   fixedAgents: fixedAgentService,
+  dispatchDirectorDelegation: (directorId, delegationId) => handoffRunner.dispatchNow(directorId, delegationId),
+  cancelDirectorDelegation,
 directorInbox,
 ...(config.projectCatalog.enabled ? { directorCooperation: {
   directors, inbox: directorInbox,
@@ -1848,6 +2040,9 @@ function shutdown(signal: string): void {
   log.info(tr('Encerrando ({0})…', [signal]));
   clearInterval(ticker);
   clearInterval(directorRecovery);
+  clearInterval(delegationReconciler);
+  clearInterval(localDelegationReconciler);
+  for (const controller of liveLocalCodex.values()) controller.abort();
   clearInterval(workerCodexUsageTimer);
   automations.stop();
   workerCascade?.stop();

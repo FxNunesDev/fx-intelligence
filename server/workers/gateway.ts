@@ -14,7 +14,7 @@ const PORT = 4752;
 const MAX_BODY = 1_000_000;
 const TOKEN_RE = /^[A-Za-z0-9_-]{40,64}$/;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
-const COMMANDS = new Set<WorkerCommandKind>(['browse', 'models', 'codex-models', 'claude-models', 'model', 'start', 'prompt', 'mode', 'cancel', 'permission', 'update', 'mcp-status', 'setup-mcp', 'setup-claude', 'setup-claude-credentials', 'automation-list', 'automation-info', 'automation-refresh', 'evidence-check']);
+const COMMANDS = new Set<WorkerCommandKind>(['browse', 'models', 'codex-models', 'claude-models', 'model', 'start', 'prompt', 'mode', 'cancel', 'permission', 'update', 'mcp-status', 'setup-mcp', 'setup-claude', 'automation-list', 'automation-info', 'automation-refresh', 'evidence-check']);
 
 function readJson(req: import('node:http').IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
