@@ -450,7 +450,8 @@ export class WorkerManager {
     const used = new FoldedNameSet();
     for (const name of this.externalNames?.() ?? []) used.add(name);
     let changed = false;
-    const ordered = [...this.tasks.values()].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    // Empate no mesmo milissegundo segue a ordem de criação (o sort é estável): a tarefa mais nova não toma o nome da outra.
+    const ordered = [...this.tasks.values()].sort((a, b) => a.createdAt - b.createdAt);
     for (const task of ordered) {
       if (task.archived) continue;
       const requested = parseCharacterName(task.agentName);

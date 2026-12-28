@@ -124,6 +124,17 @@ describe('nomes humanos das tarefas de Worker', () => {
     expect(names.some((name) => (name ?? '').toLowerCase().includes('python'))).toBe(false);
   });
 
+  it('tarefas criadas no mesmo milissegundo mantêm o nome de quem chegou primeiro', async () => {
+    const manager = new WorkerManager(await makeFile(), { now: () => 1_000 });
+    const base = { project: 'C:\\Projetos\\App', prompt: 'x', title: 'x', state: 'idle' as const, engine: 'opencode' as const, mode: 'build' as const };
+    for (let i = 0; i < 12; i++) {
+      const name = `Agente ${i}`;
+      const first = manager.addTask('w1', { ...base, agentName: name });
+      expect(manager.addTask('w1', { ...base, agentName: name }).agentName).not.toBe(name);
+      expect(manager.task(first.id)?.agentName).toBe(name);
+    }
+  });
+
   it('WORK-02: nome explícito é preservado quando único e desempatado quando colide', async () => {
     const manager = new WorkerManager(await makeFile());
     const base = { project: 'C:\\Projetos\\App', prompt: 'x', title: 'x', state: 'idle' as const, engine: 'opencode' as const, mode: 'build' as const };
