@@ -15,6 +15,7 @@ import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { basename as folderName } from '../shared/activity';
 import { codexDirsRefused, isDefaultDir } from './accounts/detect';
 import { AccountsService } from './accounts/service';
 import { codexAppServerOffReason, isTruthy, loadConfig, messagesOffReason, terminalOffReason, worldSocketUrl } from './config';
@@ -934,7 +935,7 @@ function handoffRoster(director: import('./directors/store').DirectorRecord): Ha
     directors: directors.list(), fixed: fixedAgents.list(),
     localAgents: director.pc !== 'local' ? [] : office.list().map(agent => {
       const project = office.roomPath(agent.roomId) ?? agent.roomId;
-      return { ...agent, project, projectName: office.roomName(agent.roomId) || basename(project) || project };
+      return { ...agent, project, projectName: office.roomName(agent.roomId) || folderName(project) || project };
     }),
     workerTasks: director.pc === 'local' ? [] : fxWorkers.allTasksFor(director.pc),
     ...(worker ? { worker: { name: worker.name, status: worker.status } } : {}),

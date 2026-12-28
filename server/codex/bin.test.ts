@@ -5,7 +5,7 @@ import { tempDir } from '../test/fixtures';
 import { codexVersionScore, findCodexBin } from './bin';
 
 describe('resolvedor único do binário Codex', () => {
-  it('prioriza a versão mais nova e exige codex-code-mode-host.exe no Windows', () => {
+  it.runIf(process.platform === 'win32')('prioriza a versão mais nova e exige codex-code-mode-host.exe no Windows', () => {
     const tmp = tempDir();
     try {
       const local = join(tmp.dir, 'Local');
