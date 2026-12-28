@@ -83,7 +83,7 @@ describe('codex queue (binário falso)', () => {
     expect(findCodexBin({ PATH: '/nao/existe' })).toBeUndefined();
   });
 
-  it('findCodexBin: acha o CLI guardado em ~/.codex/.sandbox-bin quando tem o host do Code Mode', () => {
+  it.runIf(process.platform === 'win32')('findCodexBin: acha o CLI guardado em ~/.codex/.sandbox-bin quando tem o host do Code Mode', () => {
     const home = join(tmp.dir, 'home');
     const cachedDir = join(home, '.codex', '.sandbox-bin');
     const cached = join(cachedDir, 'codex.exe');

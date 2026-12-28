@@ -51,7 +51,7 @@ async function writeFresh(root: string, relative: string, bytes: number, now: nu
 }
 
 describe('piloto FXROTINA_HOST_ROTINA_30MIN (temporário, sem produção)', () => {
-  it('valida raízes autorizadas e recusa caminho fora/UNC', async () => {
+  it.runIf(process.platform === 'win32')('valida raízes autorizadas e recusa caminho fora/UNC', async () => {
     const { root, file } = await workspace();
     const now = Date.now();
     const manager = new AutomationManager({ file, collectLocal: async () => payload([jobEvidenceTask(root, now)]), now: () => now });
@@ -95,7 +95,7 @@ describe('piloto FXROTINA_HOST_ROTINA_30MIN (temporário, sem produção)', () =
     expect(manager.taskDetail(id)!.criteria.every((criterion) => criterion.enabled === false)).toBe(true);
   });
 
-  it('em cópia temporária: ausente falha, vencida expira e acesso negado mantém não verificado', async () => {
+  it.runIf(process.platform === 'win32')('em cópia temporária: ausente falha, vencida expira e acesso negado mantém não verificado', async () => {
     const { root, file } = await workspace();
     const now = Date.now();
     const manager = new AutomationManager({ file, collectLocal: async () => payload([jobEvidenceTask(root, now)]), now: () => now });

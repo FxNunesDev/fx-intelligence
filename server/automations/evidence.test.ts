@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 describe('proteção dos caminhos de evidência', () => {
-  it('EVP-01: valida caminho dentro da raiz e recusa UNC, escape relativo e raiz fora do escopo', async () => {
+  it.runIf(process.platform === 'win32')('EVP-01: valida caminho dentro da raiz e recusa UNC, escape relativo e raiz fora do escopo', async () => {
     const { root, outside } = await workspace();
     const file = join(root, 'saida.csv');
     await writeFile(file, 'conteudo', 'utf8');
