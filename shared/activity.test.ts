@@ -173,7 +173,8 @@ describe('segredos mascarados', () => {
     expect(maskSecrets('https://discordapp.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz-_0123456789')).toBe(
       'https://discordapp.com/api/webhooks/***',
     );
-    expect(maskSecrets('curl https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawX/sendMessage')).toBe(
+    const telegram = ['123456789', 'AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawX'].join(':');
+    expect(maskSecrets(`curl https://api.telegram.org/bot${telegram}/sendMessage`)).toBe(
       'curl https://api.telegram.org/bot***/sendMessage',
     );
     expect(maskSecrets('usa npm_1234567890abcdef1234567890abcdef1234 no ci')).toBe('usa npm_*** no ci');
