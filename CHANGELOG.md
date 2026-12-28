@@ -6,6 +6,10 @@ e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/). O histórico an
 
 ## [Não lançado]
 
+## [1.1.0] - 2026-12-28
+
+Atualizações da Diretoria, reconciliação de delegações no servidor e melhorias nas conversas e no login do Claude Code.
+
 ### Adicionado
 
 - **Diretoria:** envio de delegações pelo servidor, com reconciliação automática por marcador `[FX:<id>]`; estado de
