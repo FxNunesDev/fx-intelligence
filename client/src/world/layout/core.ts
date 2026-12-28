@@ -1,5 +1,4 @@
-// Núcleo do prédio (colunas 0 e 1): recepção com elevadores, banheiros, copa e lounge. Compacto (coluna 0): recepção e
-// um lounge com copa.
+// Áreas de apoio do prédio; as estações por computador e o Lounge compartilhado são montados em machines.ts.
 import type { WallStyle } from '../../art/api';
 import { COL_W, NORTH_Y, ROOM_H, SOUTH_Y, TILE } from '../constants';
 import { AreaBuilder, SEATED_SORT_BIAS } from './builder';
@@ -9,6 +8,8 @@ export const RECEPTION_ID = 'core:recepcao';
 export const RESTROOM_ID = 'core:banheiros';
 export const CAFE_ID = 'core:copa';
 export const LOUNGE_ID = 'core:lounge';
+/** Sala comum de descanso; core:lounge continua sendo a estação do PC-REMOTO. */
+export const SOCIAL_LOUNGE_ID = 'core:lounge-social';
 
 /** Paredes do núcleo: tons claros e neutros (frios), com acabamentos diferentes por ambiente. */
 export const CORE_WALLS = {

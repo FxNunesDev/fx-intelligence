@@ -4,6 +4,9 @@ import { POSE_FRAMES, renderCharacter } from './character/render';
 import type { Dir, Pose } from './api';
 import { renderSeasonalProp } from './seasonal';
 
+/** A arte é desenhada na grade lógica 1×; o sprite final padrão é 2× (hi-res). */
+const renderCharacterLogical = (req: Parameters<typeof renderCharacter>[0]) => renderCharacter({ ...req, scale: 1 });
+
 describe('acessórios sazonais', () => {
   it('mantém a aparência original e desenha os acessórios em todas as poses e direções', () => {
     const appearance = appearanceFromSeed(42);
@@ -12,9 +15,9 @@ describe('acessórios sazonais', () => {
       for (const pose of Object.keys(POSE_FRAMES) as Pose[]) {
         for (let frame = 0; frame < POSE_FRAMES[pose]; frame++) {
           const req = { appearance, dir, pose, frame };
-          const plain = renderCharacter(req);
+          const plain = renderCharacterLogical(req);
           for (const costume of ['santa', 'witch', 'pumpkin', 'vampire'] as const) {
-            const dressed = renderCharacter({ ...req, costume });
+            const dressed = renderCharacterLogical({ ...req, costume });
             expect(dressed.buf.data.some((byte, i) => byte !== plain.buf.data[i])).toBe(true);
             expect([dressed.ax, dressed.ay]).toEqual([plain.ax, plain.ay]);
           }

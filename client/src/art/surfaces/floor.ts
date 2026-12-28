@@ -135,14 +135,15 @@ function paintTile(b: PixelBuf, kind: FloorKind, tx: number, ty: number, o: Floo
       const n = noise(tx * TILE, ty * TILE, 48, o.seed + 5);
       const base = mix(g.dk, g.lt, n);
       b.rect(0, 0, TILE, TILE, base);
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 20; i++) {
         const x = Math.floor(r(i) * TILE);
         const y = Math.floor(r(i + 20) * TILE);
         const c = r(i + 40) < 0.5 ? shade(base, 0.05) : shade(base, -0.05);
         b.set(x, y, c);
         if (r(i + 60) < 0.5) b.set(x, y - 1, shade(c, 0.03));
       }
-      for (let i = 0; i < 2; i++) {
+      // trevos e tufos mais altos
+      for (let i = 0; i < 3; i++) {
         const x = 2 + Math.floor(r(i + 80) * 12);
         const y = 3 + Math.floor(r(i + 90) * 11);
         b.set(x, y, g.dd);
@@ -150,7 +151,15 @@ function paintTile(b: PixelBuf, kind: FloorKind, tx: number, ty: number, o: Floo
         b.set(x + 1, y - 1, g.dk);
         b.set(x, y - 2, g.lt);
       }
-      if (r(99) < 0.12) {
+      if (r(98) < 0.5) {
+        const cx = 2 + Math.floor(r(120) * 12);
+        const cy = 2 + Math.floor(r(121) * 12);
+        b.set(cx, cy, g.dd);
+        b.set(cx + 1, cy, g.dd);
+        b.set(cx + 1, cy + 1, g.dk);
+        b.set(cx, cy + 1, g.lt);
+      }
+      if (r(99) < 0.18) {
         const fx = 3 + Math.floor(r(100) * 10);
         const fy = 3 + Math.floor(r(101) * 10);
         const fc = ['#ffffff', '#f7d154', '#f28fb0', '#b9a2f0'][Math.floor(r(102) * 4)];

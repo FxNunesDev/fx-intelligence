@@ -1,7 +1,14 @@
 // Regras puras da camada de texto do mundo (balões e enquadramento).
 import { describe, expect, it } from 'vitest';
 import { overviewFrame } from '../camera';
-import { rationBubbles, waitBubbleText } from './overlay';
+import { CORE_HEADERS, rationBubbles, waitBubbleText } from './overlay';
+import { MEETING_ROOM_ID } from '../layout/meeting-room';
+
+describe('placas do núcleo', () => {
+  it('identifica a sala de reunião com o nome usado no painel', () => {
+    expect(CORE_HEADERS[MEETING_ROOM_ID]).toBe('SL REUNIÃO');
+  });
+});
 
 describe('balões', () => {
   it('espera: só o motivo, sem o prefixo redundante', () => {

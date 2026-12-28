@@ -133,6 +133,13 @@ export function wallFaceTile(style: WallStyle, variant: number, col: number): Pi
   b.rect(0, by, TILE, BASEBOARD_H, trim);
   b.hline(0, TILE - 1, by, shade(trim, 0.08));
   b.hline(0, TILE - 1, WALL_FACE_H - 1, shade(trim, -0.08));
+  // Oclusão ambiente: sombra suave no encontro da parede com o rodapé.
+  for (let i = 0; i < 8; i++) {
+    const a = 0.055 * (1 - i / 8);
+    b.hline(0, TILE - 1, by - 1 - i, `rgba(16,22,36,${a.toFixed(3)})`);
+  }
+  // Realce sutil logo abaixo da tampa.
+  b.hline(0, TILE - 1, fy + 1, 'rgba(255,255,255,0.045)');
   return b;
 }
 

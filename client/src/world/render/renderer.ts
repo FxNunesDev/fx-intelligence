@@ -99,6 +99,10 @@ const WEB_MAX_OUT = 9;
 /** Tom das bordas da área externa (vinheta) e do gramado além dela. */
 const VIGNETTE_ALPHA = 0.2;
 const VIGNETTE_EDGE = `rgba(18,40,26,${VIGNETTE_ALPHA})`;
+/** Escala de desenho dos personagens: sprite 48×68 a 1× (equivale a 2× do original 24×34). */
+const CHAR_SCALE = 1;
+/** Sombra de contato em 2× para acompanhar o sprite. */
+const CHAR_SHADOW_SCALE = 2;
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
@@ -1063,7 +1067,7 @@ export class Renderer {
     else if (sel.hover === ch.id) this.drawRing(x, y, '#ffffff', now, false);
     if (!ch.seated) {
       const sh = shadowSprite();
-      ctx.drawImage(sh.canvas, x - sh.ax, y - sh.ay);
+      ctx.drawImage(sh.canvas, x - sh.ax * CHAR_SHADOW_SCALE, y - sh.ay * CHAR_SHADOW_SCALE, sh.canvas.width * CHAR_SHADOW_SCALE, sh.canvas.height * CHAR_SHADOW_SCALE);
     }
     let sprite: Sprite | null = null;
     const req: CharacterFrameRequest = this.req;
@@ -1089,16 +1093,27 @@ export class Renderer {
       }
     }
     if (sprite) {
-      const sx = x - sprite.ax;
-      const sy = y - sprite.ay;
-      ctx.drawImage(sprite.canvas, sx, sy);
+      const sx = x - sprite.ax * CHAR_SCALE;
+      const sy = y - sprite.ay * CHAR_SCALE;
+      ctx.drawImage(sprite.canvas, sx, sy, sprite.canvas.width * CHAR_SCALE, sprite.canvas.height * CHAR_SCALE);
       const b = opaqueBounds(sprite.canvas);
-      head.bx = sx + b.x;
-      head.by = sy + b.y;
-      head.bw = b.w;
-      head.bh = b.h;
-      head.y = sy + b.y;
+      head.bx = sx + b.x * CHAR_SCALE;
+      head.by = sy + b.y * CHAR_SCALE;
+      head.bw = b.w * CHAR_SCALE;
+      head.bh = b.h * CHAR_SCALE;
+      head.y = sy + b.y * CHAR_SCALE;
     } else {
+      // arte indisponível (carregando ou falhou): silhueta simples, para o boneco não sumir da cena
+      ctx.save();
+      ctx.fillStyle = 'rgba(46, 54, 72, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(x - 7, y - 25, 14, 25, 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(70, 80, 102, 0.95)';
+      ctx.beginPath();
+      ctx.arc(x, y - 22, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       head.bx = x - 7;
       head.by = y - 26;
       head.bw = 14;
@@ -1287,7 +1302,13 @@ export class Renderer {
       ctx.rect(gx, gy, gw, gh);
       ctx.clip();
       ctx.globalAlpha = 0.8 * ch.alpha;
-      ctx.drawImage(s.canvas, Math.round(gx + gw / 2 - s.ax), Math.round(gy - 6));
+      ctx.drawImage(
+        s.canvas,
+        Math.round(gx + gw / 2 - s.ax * CHAR_SCALE),
+        Math.round(gy - 6 - (s.ay / 2 - 6) * (CHAR_SCALE * 2 - 1)),
+        s.canvas.width * CHAR_SCALE,
+        s.canvas.height * CHAR_SCALE,
+      );
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = '#cfe6f2';
       ctx.fillRect(gx, gy, gw, gh);

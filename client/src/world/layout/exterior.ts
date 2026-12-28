@@ -78,7 +78,7 @@ export function layoutExterior(cols: number): ExteriorLayout {
     const col = Math.floor(x / COL_W);
     const lx = x - col * COL_W;
     const gate = col >= coreCols() && (lx === 6 || lx === 8) ? slotAt(col, 'south') : undefined;
-    props.push({ kind: (x / 2) % 3 === 1 ? 'flowers' : 'hedge', x: px(x) + TILE, y: px(south + 1) + 10, seed: x * 7 + 3, whenRoom: gate });
+    props.push({ kind: (x / 2) % 2 === 1 ? 'flowers' : 'hedge', x: px(x) + TILE, y: px(south + 1) + 10, seed: x * 7 + 3, whenRoom: gate });
   }
   for (let x = bounds.x + 4; x < bounds.x + bounds.w; x += 10) {
     props.push({ kind: 'lamp', x: px(x), y: px(south + 3) + 6, seed: x });
@@ -92,6 +92,48 @@ export function layoutExterior(cols: number): ExteriorLayout {
   props.push({ kind: 'bench', x: px(-4), y: px(CORRIDOR_Y + 3) + 6, seed: 1 });
   // totem com a marca na entrada principal (oeste)
   props.push({ kind: 'totem', x: px(-3) + 6, y: px(CORRIDOR_Y + 1), seed: 2 });
+
+  // Detalhes do gramado: tufos, flores silvestres, cogumelos, pedras e tocos.
+  const detailKinds: ExteriorProp['kind'][] = ['tuft', 'tuft', 'wildflowers', 'mushroom', 'pebbles', 'stump'];
+  const detail = (x0: number, y0: number, x1: number, y1: number, step: number) => {
+    for (let gx = x0; gx < x1; gx += step) {
+      for (let gy = y0; gy < y1; gy += step) {
+        if (rng() < 0.6) continue;
+        const kind = detailKinds[Math.floor(rng() * detailKinds.length)];
+        props.push({ kind, x: px(gx + rng() * step), y: px(gy + rng() * step), seed: Math.floor(rng() * 1e9) });
+      }
+    }
+  };
+  detail(bounds.x + 1, -17, bounds.x + bounds.w - 1, -2, 7);
+  detail(bounds.x + 1, south + 11, bounds.x + bounds.w - 1, south + 23, 7);
+
+  // Mobiliário de rua e jardim (pontos fixos, fora do prédio e da rua).
+  props.push({ kind: 'sign', x: px(-4) + 2, y: px(CORRIDOR_Y + 6), seed: 21 });
+  props.push({ kind: 'mailbox', x: px(-2) + 4, y: px(CORRIDOR_Y + 9), seed: 22 });
+  props.push({ kind: 'hydrant', x: px(2), y: px(south + 3) + 6, seed: 23 });
+  props.push({ kind: 'bicycle', x: px(w + 2) + 4, y: px(CORRIDOR_Y + 1), seed: 24 });
+  props.push({ kind: 'picnic', x: px(bounds.x + 6), y: px(south + 15), seed: 25 });
+  props.push({ kind: 'birdhouse', x: px(bounds.x + 3), y: px(-2) - 6, seed: 26 });
+
+  // Parque do PC-REMOTO: piso cinza, lago grande, bancos e iluminação ao redor.
+  floors.push({ kind: 'sidewalk', x: px(31), y: px(SOUTH_Y + 11), w: px(18), h: px(2), seed: 17 });
+  props.push({ kind: 'pond', x: px(40), y: px(SOUTH_Y + 8), seed: 27 });
+  props.push({ kind: 'bench', x: px(31), y: px(SOUTH_Y + 12), seed: 28 });
+  props.push({ kind: 'bench', x: px(48), y: px(SOUTH_Y + 12), seed: 29 });
+  // Postes em volta do lago (quatro cantos).
+  props.push({ kind: 'lamp', x: px(31), y: px(SOUTH_Y + 4) + 6, seed: 30 });
+  props.push({ kind: 'lamp', x: px(49), y: px(SOUTH_Y + 4) + 6, seed: 31 });
+  props.push({ kind: 'lamp', x: px(31), y: px(SOUTH_Y + 11) + 6, seed: 36 });
+  props.push({ kind: 'lamp', x: px(49), y: px(SOUTH_Y + 11) + 6, seed: 37 });
+  props.push({ kind: 'flowers', x: px(30), y: px(SOUTH_Y + 12), seed: 32 });
+  props.push({ kind: 'flowers', x: px(46), y: px(SOUTH_Y + 12), seed: 33 });
+  props.push({ kind: 'blossom', x: px(30), y: px(SOUTH_Y + 4), seed: 34 });
+  props.push({ kind: 'blossom', x: px(50), y: px(SOUTH_Y + 4), seed: 35 });
+
+  // Árvores floridas na fileira norte (cor no topo da cena).
+  for (const bx of [bounds.x + 8, bounds.x + 30, bounds.x + 54, bounds.x + 78]) {
+    props.push({ kind: 'blossom', x: px(bx), y: px(-2) - 8, seed: bx * 13 });
+  }
 
   const streetY = px(south + 4);
   const streetH = px(5);

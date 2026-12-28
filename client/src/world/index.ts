@@ -129,20 +129,27 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
   };
 
   const buildingRect = () => ({ x: 0, y: 0, w: sim.building.cols * COL_W * TILE, h: BUILDING_H * TILE });
+  // Enquadramento inclui o parque do lado leste/sul (onde ficam os lagos).
+  const overviewRect = () => {
+    const b = buildingRect();
+    return { x: b.x - 2 * TILE, y: b.y - 2 * TILE, w: b.w + 24 * TILE, h: b.h + 12 * TILE };
+  };
 
   const updateBounds = () => {
-    const b = buildingRect();
-    camera.bounds = { x: b.x - 7 * TILE, y: b.y - 6 * TILE, w: b.w + 14 * TILE, h: b.h + 18 * TILE };
+    const b = overviewRect();
+    camera.bounds = { x: b.x - 5 * TILE, y: b.y - 4 * TILE, w: b.w + 10 * TILE, h: b.h + 14 * TILE };
     const fit = camera.fitZoom(b, 16);
     camera.minZoom = Math.min(1, Math.max(0.25, fit));
     camera.clamp();
   };
 
   const overviewTarget = () => {
-    const f = overviewFrame(buildingRect(), camera.viewW, camera.viewH, camera.insets);
+    const f = overviewFrame(overviewRect(), camera.viewW, camera.viewH, camera.insets);
     const fit = Math.max(camera.minZoom, f.zoom);
+    // Nível nítido (pixels inteiros). Aceita um corte pequeno nas bordas para manter a nitidez;
+    // se o corte necessário for grande, mantém o enquadramento para não perder o prédio.
     const snapped = camera.snapZoom(fit, 'down');
-    const zoom = snapped >= fit * 0.82 ? snapped : fit;
+    const zoom = snapped <= fit * 1.12 ? snapped : fit;
     const z = Math.min(zoom, 4);
     const c = camera.centerFor(f.cx, f.cy, z);
     // as margens de tela (pílulas acima, meio-fio abaixo) não são simétricas
@@ -290,10 +297,18 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
     const full = store.snapshot;
     if (!full) return;
     const snap = project ? onlyProject(full, project) : full;
+    // Escritório ao vivo: só fica na cena quem está trabalhando (ou esperando você/shell). Sessão ociosa sai da
+    // cena, mas a sala continua montada; ao ser chamada para trabalhar, o(a) agente volta e senta na própria
+    // cadeira. No demo e no timelapse mantém os ociosos para a cena continuar cheia/histórica.
+    const ACTIVE: readonly string[] = ['working', 'waiting', 'starting', 'shell'];
+    const visibleAgents = snap.meta.demo || playback
+      ? snap.agents.filter((agent) => agent.status !== 'offline' && (agent.kind === 'main' || ACTIVE.includes(agent.status)))
+      : snap.agents.filter((agent) => ACTIVE.includes(agent.status));
+    const visible = { ...snap, agents: visibleAgents };
     try {
       // No timelapse, os horários do snapshot vão para o relógio do mundo (world/playback.ts).
-      if (playback) sim.applySnapshot(rebaseSnapshot(snap, worldNow - snap.serverTime), worldNow);
-      else sim.applySnapshot(snap, Date.now());
+      if (playback) sim.applySnapshot(rebaseSnapshot(visible, worldNow - snap.serverTime), worldNow);
+      else sim.applySnapshot(visible, Date.now());
     } catch (err) {
       console.error('[mundo] snapshot inválido ignorado', err);
     }
@@ -520,6 +535,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
     },
     social: (id) => sim.social.info(id),
     setDismissed: (ids) => sim.setDismissed(ids),
+    setFxWorkers: (workers) => sim.setFxWorkers(workers),
     onRoomContextMenu: (cb) => {
       roomMenuCbs.add(cb);
       return () => void roomMenuCbs.delete(cb);

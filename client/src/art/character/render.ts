@@ -11,6 +11,8 @@ export const CHAR_W = 24;
 export const CHAR_H = 34;
 export const CHAR_AX = 12;
 export const CHAR_AY = 31;
+/** Fator de expansão da grade final do sprite (24×34 -> 48×68). */
+export const SPRITE_SCALE = 2;
 /** Origem da grade da cabeça (coluna 0, linha 0) em pé. */
 const HX = 5;
 const HY = 3;
@@ -649,6 +651,22 @@ function drawHead(dc: Dc): void {
   dc.b.stamp(tpl.rows, HX + tpl.x + r.lean, HY + tpl.y + dy, pal);
   const ox = HX + tpl.x + r.lean;
   const oy = HY + tpl.y + dy;
+  // Sobrancelhas (a franja do cabelo cobre quando existir) e traços do rosto.
+  if (r.view !== 'up') {
+    const brow = mix(p.hair.base, p.skin.base, 0.3);
+    if (r.view === 'down') {
+      dc.b.set(ox + 4, oy + 5, brow);
+      dc.b.set(ox + 5, oy + 5, shade(brow, -0.05));
+      dc.b.set(ox + 9, oy + 5, brow);
+      dc.b.set(ox + 10, oy + 5, shade(brow, -0.05));
+      dc.b.set(ox + 6, oy + 8, p.skin.dk);
+      dc.b.set(ox + 7, oy + 10, p.skin.dk);
+    } else {
+      dc.b.set(ox + 2, oy + 5, brow);
+      dc.b.set(ox + 3, oy + 5, shade(brow, -0.05));
+      dc.b.set(ox + 1, oy + 8, p.skin.dk);
+    }
+  }
   if (r.eyes === 'happy' && r.view !== 'up') {
     // Olhos de riso: arco "^" de 3 px no lugar de cada olho (a pupila vira pele).
     const ink = mix(p.skin.base, '#1d1826', 0.7);
@@ -678,6 +696,16 @@ function drawHead(dc: Dc): void {
     } else {
       dc.b.set(ox + 1, oy + 9, p.mouthOpen);
       dc.b.set(ox + 2, oy + 10, tongue);
+    }
+  }
+  // Brilho no olho (catchlight) para dar vida ao rosto.
+  if (r.eyes === 'open') {
+    const glint = mix(p.eyeTop, '#ffffff', 0.62);
+    if (r.view === 'down') {
+      dc.b.set(ox + 4, oy + 6, glint);
+      dc.b.set(ox + 9, oy + 6, glint);
+    } else if (r.view === 'side') {
+      dc.b.set(ox + 3, oy + 6, glint);
     }
   }
   // Brilho na testa (luz de cima/esquerda).
@@ -737,6 +765,18 @@ function drawHair(dc: Dc, layer: 'front' | 'back'): void {
   const pal = hairPalette(dc.p, style === 'buzz');
   const pal2: Palette = { ...pal, a: dc.a.accessory === 'bow' ? dc.p.item.base : shade(dc.a.top, 0.05) };
   stampTpl(dc, tpl, pal2, dc.r.ub + dc.r.hd, TEXTURED.has(style));
+  // Brilho de cabelo: realça um pixel que já é cabelo (não pinta sobre a pele).
+  if (layer === 'front' && style !== 'bald' && style !== 'buzz' && pal.H) {
+    const ox = HX + tpl.x + dc.r.lean;
+    const oy = HY + tpl.y + dc.r.ub + dc.r.hd;
+    const keys = new Set([pal.o, pal.h, pal.H, pal.d, pal.D].filter((c): c is string => !!c).map(hexKey));
+    for (const [dx, dy] of [[3, 3], [4, 2], [2, 4]]) {
+      if (keys.has(pixelKey(dc.b, ox + dx, oy + dy))) {
+        dc.b.set(ox + dx, oy + dy, pal.H);
+        break;
+      }
+    }
+  }
 }
 
 function drawAccessory(dc: Dc): void {
@@ -894,6 +934,11 @@ function drawArm(dc: Dc, a: Arm, sleeveCol: Ramp, sleeve: number, dim = 0, backS
     b.set(x + 1 + lean, y + dy, c.dk);
     b.set(x + lean, y + 1 + dy, isSleeve && i === sleeve - 1 ? c.dk : c.base);
     b.set(x + 1 + lean, y + 1 + dy, c.dk);
+    // Punho: realce claro na borda da manga.
+    if (isSleeve && i === sleeve - 1) {
+      b.set(x + lean, y + dy, sl.lt);
+      b.set(x + 1 + lean, y + dy, sl.base);
+    }
   });
   const [hx, hy] = pts[pts.length - 1];
   b.set(hx + lean, hy + dy, sk.lt);
@@ -981,6 +1026,12 @@ function drawLegs(dc: Dc): void {
       b.set(x, y, c.base);
       b.set(x + 1, y, c.base);
       b.set(x + 2, y, shadeRight ? c.dk : c.base);
+    }
+    // Vinco do joelho e barra da calça (pixels novos, só em calça comprida).
+    if (!skinLeg) {
+      b.set(x + 1, top + 4, pants.dk);
+      b.set(x, y1, pants.dk);
+      b.set(x + 1, y1, pants.dk);
     }
     // Sapato: duas linhas, ponta clara, sola escura.
     b.rect(x, y1 + 1, 3, 1, sh.base);
@@ -1124,6 +1175,10 @@ function drawTorso(dc: Dc): void {
       if (front) {
         b.rect(10, y + 2, 2, 2, ac.base);
         b.set(11, y + 3, ac.dk);
+        // bolso sutil e costura lateral
+        b.set(12, y + 3, t.dk);
+        b.set(13, y + 3, t.dk);
+        b.set(12, y + 4, t.lt);
       }
       break;
     case 'hoodie':
@@ -1517,10 +1572,38 @@ function drawCostume(dc: Dc, costume: CharacterFrameRequest['costume']): void {
   }
 }
 
+/**
+ * Acabamento de luz: realça em 1 tom a borda superior/esquerda dos pixels opacos e
+ * escurece a borda inferior. Não muda a silhueta nem a paleta-base; só dá volume.
+ */
+function addRimLight(b: PixelBuf): void {
+  const src = b.data.slice();
+  const alphaAt = (x: number, y: number): number =>
+    x < 0 || y < 0 || x >= b.w || y >= b.h ? 0 : src[(y * b.w + x) * 4 + 3];
+  for (let y = 1; y < b.h - 1; y++) {
+    for (let x = 0; x < b.w; x++) {
+      const i = (y * b.w + x) * 4;
+      if (src[i + 3] < 200) continue;
+      const up = alphaAt(x, y - 1);
+      const left = alphaAt(x - 1, y);
+      const down = alphaAt(x, y + 1);
+      if (up < 40 || left < 40) {
+        b.data[i] = Math.min(255, b.data[i] + 9);
+        b.data[i + 1] = Math.min(255, b.data[i + 1] + 9);
+        b.data[i + 2] = Math.min(255, b.data[i + 2] + 9);
+      } else if (down < 40) {
+        b.data[i] = Math.max(0, b.data[i] - 7);
+        b.data[i + 1] = Math.max(0, b.data[i + 1] - 7);
+        b.data[i + 2] = Math.max(0, b.data[i + 2] - 7);
+      }
+    }
+  }
+}
+
 export function renderCharacter(req: CharacterFrameRequest): BufSprite {
   if (req.dir === 'right') {
     const left = renderCharacter({ ...req, dir: 'left' });
-    return { buf: left.buf.flipped(), ax: CHAR_W - left.ax, ay: left.ay };
+    return { buf: left.buf.flipped(), ax: left.buf.w - left.ax, ay: left.ay };
   }
   const view: HeadView = req.dir === 'up' ? 'up' : req.dir === 'down' ? 'down' : 'side';
   const b = new PixelBuf(CHAR_W, CHAR_H);
@@ -1618,7 +1701,24 @@ export function renderCharacter(req: CharacterFrameRequest): BufSprite {
     b.set(kx + 1 + r.lean, ky + r.ub, POPCORN_PAL.y);
   }
 
-  b.outline();
-  if (!r.seated) b.shadow(CHAR_AX, CHAR_AY - 0.5, 6, 2, '#1c2034', 0.2);
-  return { buf: b, ax: CHAR_AX, ay: CHAR_AY };
+  // Base 24×34 -> sprite final na escala pedida (padrão 2×) com contorno e realce mais finos.
+  const scale = req.scale ?? SPRITE_SCALE;
+  const hi = new PixelBuf(CHAR_W * scale, CHAR_H * scale);
+  for (let y = 0; y < CHAR_H; y++) {
+    for (let x = 0; x < CHAR_W; x++) {
+      const i = (y * CHAR_W + x) * 4;
+      const a = b.data[i + 3];
+      if (!a) continue;
+      const px = [b.data[i], b.data[i + 1], b.data[i + 2], a] as const;
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          hi.put(x * scale + sx, y * scale + sy, px);
+        }
+      }
+    }
+  }
+  addRimLight(hi);
+  hi.outline();
+  if (!r.seated) hi.shadow(CHAR_AX * scale, (CHAR_AY - 0.5) * scale, 6 * scale, 2 * scale, '#1c2034', 0.2);
+  return { buf: hi, ax: CHAR_AX * scale, ay: CHAR_AY * scale };
 }

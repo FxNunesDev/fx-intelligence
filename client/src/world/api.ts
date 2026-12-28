@@ -4,9 +4,20 @@
 
 export type Selection = { type: 'agent'; id: string } | { type: 'room'; id: string } | null;
 
+/** Presença sincronizada do FX Worker, somente para exibição no escritório. */
+export interface FxWorkerVisual {
+  id: string;
+  name: string;
+  coreRoomId: string;
+  online: boolean;
+  tasks: Array<{ id: string; title: string; project: string; projectName?: string; agentName?: string; mode?: string; state: string; model?: string; activity?: string; updatedAt?: number }>;
+}
+
 export interface WorldOptions {
   /** Mostrar etiquetas com os nomes dos personagens. */
   showNames: boolean;
+  /** Detalhe da etiqueta: completa (nome + projeto + tarefa) ou compacta (só nome). */
+  labelDetail?: 'full' | 'compact';
   /** Balões de atividade: todos, só importantes (precisa de você, selecionado, mudanças recentes) ou nenhum. */
   bubbles: 'all' | 'important' | 'none';
   /** Frequência de passeios pelo escritório quando os agentes estão ociosos. */
@@ -94,6 +105,8 @@ export interface WorldApi {
    * que esta página desenha: a sessão continua aberta e o servidor continua contando com ela.
    */
   setDismissed?(agentIds: readonly string[]): void;
+  /** Atualiza os avatares das tarefas reais dos FX Workers nas salas dos computadores. */
+  setFxWorkers?(workers: readonly FxWorkerVisual[]): void;
   /** (Opcional, aditivo) Botão direito numa sala do escritório: id da sala e o ponto do clique (px da janela). */
   onRoomContextMenu?(cb: (roomId: string, at: { x: number; y: number }) => void): () => void;
   /** (Opcional, aditivo) Acontecimentos sociais (partidas e apostas) para o feed. */
@@ -175,6 +188,7 @@ export interface ViewInsets {
 
 export const DEFAULT_WORLD_OPTIONS: WorldOptions = {
   showNames: true,
+  labelDetail: 'full',
   bubbles: 'important',
   liveliness: 'normal',
   followSelected: false,

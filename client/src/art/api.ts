@@ -135,6 +135,8 @@ export interface CharacterFrameRequest {
   seated?: boolean;
   /** Acessório sazonal; ausente mantém a aparência original. */
   costume?: 'santa' | 'witch' | 'pumpkin' | 'vampire';
+  /** Escala do sprite final sobre a grade lógica 24×34 (padrão 2, SPRITE_SCALE; testes usam 1). */
+  scale?: number;
 }
 
 export type FurnitureKind =

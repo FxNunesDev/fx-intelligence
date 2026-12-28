@@ -4,7 +4,9 @@ import type { CoreLayout } from '../api';
 import { BUILDING_H, COL_W, getCoreLayout } from '../constants';
 import { BLOCKED, FREE, SEAT, WalkGrid } from '../path/grid';
 import { furnitureBlocks, furnitureIsSeat } from './builder';
-import { layoutBreakRoom, layoutCafe, layoutLounge, layoutReception, layoutRestroom } from './core';
+import { layoutBreakRoom } from './core';
+import { layoutBilling, layoutNotebook, layoutServer, layoutSocialLounge, layoutWin10 } from './machines';
+import { layoutMeetingRoom, MEETING_ROOM_ID } from './meeting-room';
 import { layoutCorridor } from './corridor';
 import { buildingRect } from './geometry';
 import type { AreaLayout, SpotDef, TileRect } from './types';
@@ -22,11 +24,15 @@ export interface BuildingLayout {
 const coreCache = new Map<CoreLayout, AreaLayout[]>();
 
 /** Áreas fixas do núcleo (calculadas uma vez por formato). */
+export { MEETING_ROOM_ID };
+
 export function coreAreas(): AreaLayout[] {
   const layout = getCoreLayout();
   let areas = coreCache.get(layout);
   if (!areas) {
-    areas = layout === 'compact' ? [layoutReception(), layoutBreakRoom()] : [layoutReception(), layoutRestroom(), layoutCafe(), layoutLounge()];
+    areas = layout === 'compact'
+      ? [layoutNotebook(), layoutBreakRoom()]
+      : [layoutNotebook(), layoutBilling(), layoutServer(), layoutWin10(), layoutSocialLounge(), layoutMeetingRoom()];
     coreCache.set(layout, areas);
   }
   return areas;

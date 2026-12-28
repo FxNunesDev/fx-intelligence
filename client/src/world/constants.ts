@@ -21,9 +21,9 @@ export function getCoreLayout(): CoreLayout {
   return coreLayout;
 }
 
-/** Colunas do núcleo: recepção/banheiros e copa/lounge, ou só recepção/lounge no compacto. */
+/** Núcleo completo ocupa 3 colunas (estações, Lounge comum e áreas de apoio); compacto usa 1. */
 export function coreCols(): number {
-  return coreLayout === 'compact' ? 1 : 2;
+  return coreLayout === 'compact' ? 1 : 3;
 }
 
 export const NORTH_Y = 0;

@@ -22,15 +22,13 @@ import { tr } from '../../../../shared/i18n';
 // peso/tamanho usado no canvas; os textos do mundo usam a fonte do sistema, sempre legível.
 const UI_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
 const LABEL_FONT = `600 10.5px ${UI_FONT}`;
+const LABEL_LINE2_FONT = `500 9.5px ${UI_FONT}`;
 const BUBBLE_FONT = `500 11.5px ${UI_FONT}`;
 const SAY_FONT = `500 10.5px ${UI_FONT}`;
 const FLOAT_FONT = `800 12px ${UI_FONT}`;
 const CHIP_FONT = `700 8px ${UI_FONT}`;
 const BADGE_FONT = `700 8px ${UI_FONT}`;
 const ACTIVITY_COLORS: Readonly<Record<RoomActivity, string>> = { busy: '#5ee08a', waiting: '#ffa94d', rest: '#8a93a6', empty: '#4a5162' };
-const ROOM_FONT =`700 12px ${UI_FONT}`;
-const CORE_FONT = `600 11px ${UI_FONT}`;
-const CORE_FONT_SMALL = `600 9.5px ${UI_FONT}`;
 const signFont = (size: number) => `700 ${size}px ${UI_FONT}`;
 
 /** Largura máxima dos balões (o de alerta é maior: o motivo é a informação acionável). */
@@ -38,6 +36,7 @@ export const BUBBLE_MAX_W = 220;
 export const ALERT_MAX_W = 340;
 const BUBBLE_H = 20;
 const LABEL_H = 15;
+const LABEL_FULL_H = 31;
 const RECENT_MS = 4000;
 /** Altura mínima (px CSS) da placa na tela para escrever o nome nela. */
 const SIGN_MIN_PX = 14;
@@ -49,11 +48,16 @@ export const TINY_ZOOM = 0.6;
 const OVERVIEW_PER_ROOM = 1;
 const OVERVIEW_TOTAL = 4;
 
-const CORE_NAMES: Record<string, string> = {
-  'core:recepcao': tr('Recepção'),
-  'core:banheiros': tr('Banheiros'),
-  'core:copa': tr('Copa'),
-  'core:lounge': tr('Lounge'),
+/**
+ * Cabeçalho fixo das salas do núcleo. A identificação permanece visível em qualquer zoom.
+ */
+export const CORE_HEADERS: Readonly<Record<string, string>> = {
+  'core:recepcao': 'NOTEBOOK',
+  'core:banheiros': 'PC ESCRITORIO',
+  'core:copa': 'SERVIDOR',
+  'core:lounge': 'PC-REMOTO',
+  'core:lounge-social': 'Lounge',
+  'core:reuniao': 'SL REUNIÃO',
 };
 
 /** 'shell' = espera de shell: balão escuro de terminal com texto verde. 'say' = fala das rodas (papo, torcida, apostas). */
@@ -343,9 +347,13 @@ export class Overlay {
       const hovered = sel.hover === ch.id;
       // o visitante (cena Visita) sempre com o nome e o crachá
       const visitor = ch === this.sim.visitor;
-      const labeled = selected || hovered || ch.mode === 'wait' || showAll || visitor;
+      // Nome sempre para quem está ativo/esperando/selecionado; ocioso só no zoom de perto (ou no hover,
+      // que abre a caixa com nome, projeto e tarefa). Assim 20+ ociosos não viram uma parede de nomes.
+      const active = ch.mode === 'wait' || ch.mode === 'work' || ch.mode === 'shell';
+      const labeled = selected || hovered || ch.mode === 'wait' || visitor || (showAll && (active || zoom >= 1.6));
       const above = labeled && this.labelAbove(ch);
-      const b = this.bubbleFor(ch, head, now, opts, selected, hovered);
+      // Etiqueta enxuta: só o nome. Projeto e tarefa ficam na caixa que abre no hover.
+      const b = this.bubbleFor(ch, head, now, opts, selected, hovered, hovered);
       if (b) {
         b.extraLift = above ? LABEL_H + 3 : 0;
         items.push(b);
@@ -353,14 +361,14 @@ export class Overlay {
       if (labeled) {
         const prio = selected ? 100 : hovered ? 95 : visitor ? 92 : ch.mode === 'wait' ? 90 : ch.info.kind === 'main' ? 50 : 40;
         let l = this.labelPool[this.nl];
-        if (!l) this.labelPool[this.nl] = l = { type: 'label', ch, head, prio, above, compact: false, x: 0, y: 0, w: 0, h: 0 };
+        if (!l) this.labelPool[this.nl] = l = { type: 'label', ch, head, prio, above, compact: true, x: 0, y: 0, w: 0, h: 0 };
         else {
           l.ch = ch;
           l.head = head;
           l.prio = prio;
           l.above = above;
         }
-        l.compact = zoom < 2.5 && !selected && !hovered;
+        l.compact = true;
         this.nl++;
         items.push(l);
       }
@@ -436,11 +444,13 @@ export class Overlay {
     const colW = COL_W * TILE * zoom;
     for (const vis of this.renderer.areas.values()) {
       const room = vis.room;
+      const physicalCoreId = /^fx-worker:(core:[^:]+)/.exec(room?.info.id ?? '')?.[1];
       const r = vis.layout.rect;
       const anim = room ? buildAnim(room.phase, room.progress(now)) : null;
       // texto da placa quando ela fica grande o bastante para ler; senão, o nome flutuante
       const rect = this.renderer.signRect(vis);
-      const text = room ? room.info.name : vis.id === 'core:recepcao' ? 'Habblaud' : null;
+      // Uma sala física pode hospedar um projeto; mostramos os dois nomes na pílula em linhas separadas.
+      const text = room ? physicalCoreId ? null : room.info.name : vis.id === 'core:recepcao' ? 'FX CONTROL' : null;
       const readable = !!rect && rect.h * zoom >= SIGN_MIN_PX;
       if (readable && rect && text && (!anim || anim.sign >= 1)) {
         const ax = this.sx(rect.x);
@@ -452,17 +462,29 @@ export class Overlay {
           this.place(ax, ay, w, h);
         }
       }
-      if (room ? readable : zoom >= 1.4) continue;
+      // Salas de computador e Lounge: o cabeçalho fixo com o nome do PC (não some com o zoom).
+      if (!room) {
+        const header = CORE_HEADERS[vis.id];
+        if (!header) continue;
+        const hx = this.sx((r.x + r.w / 2) * TILE);
+        const hy = this.sy(r.y * TILE + 6);
+        if (hx < -220 || hx > vw + 220 || hy < -40 || hy > vh + 40) continue;
+        this.drawFixedHeader(header, hx, hy, colW - 8, vis.id === 'core:lounge-social');
+        continue;
+      }
+      if (room ? readable && !physicalCoreId : zoom >= 1.4) continue;
       const cx = this.sx((r.x + r.w / 2) * TILE);
       const cy = this.sy(r.y * TILE + 6);
       if (cx < -200 || cx > vw + 200 || cy < -40 || cy > vh + 40) continue;
-      if (room) {
-        // endereço antigo de uma mudança: o nome já está na sala nova
-        if (!room.present || room.ghost || (anim && anim.walls < 0.6)) continue;
-        this.drawRoomPill(room, cx, cy, colW - 8, now);
-      } else if (CORE_NAMES[vis.id]) {
-        this.drawCorePill(CORE_NAMES[vis.id], cx, cy, colW - 8);
-      }
+      if (!room) continue;
+      // Nome do PC não flutua mais sobre a sala: a identificação do PC fica no painel; na cena ele só
+      // aparece quando há entrega entre PCs. Salas comuns (recepção, copa, lounge) também não ganham pill.
+      if (!physicalCoreId && room.info.id.startsWith('core:')) continue;
+      // endereço antigo de uma mudança: o nome já está na sala nova
+      if (!room.present || room.ghost || (anim && anim.walls < 0.6)) continue;
+      // Sala de Worker usa uma sala física do PC: o cabeçalho fixo já identifica o PC; não duplica pílula.
+      if (physicalCoreId) continue;
+      this.drawRoomPill(room, cx, cy, colW - 8, now);
     }
   }
 
@@ -487,12 +509,6 @@ export class Overlay {
       const b = drawFxBanner(this.ctx, fx, cx, top, r.w * TILE * zoom - 12, now, (f, t, w) => this.fit(f, t, w), (f, t) => this.measure(f, t));
       if (b) this.place(b.x, b.y, b.w, b.h);
     }
-  }
-
-  private countIn(roomId: string): number {
-    let n = 0;
-    for (const c of this.sim.chars.values()) if (c.roomId === roomId && !c.leaving) n++;
-    return n;
   }
 
   private drawSignText(text: string, x: number, y: number, w: number, h: number, dark: boolean, accounts: string[]): void {
@@ -530,64 +546,64 @@ export class Overlay {
     }
   }
 
-  private drawRoomPill(room: RoomState, cx: number, cy: number, maxW: number, now: number): void {
+  /** Cabeçalho fixo da sala do PC / Lounge: placa discreta que não sai com o zoom. */
+  private drawFixedHeader(name: string, cx: number, cy: number, maxW: number, lounge = false): void {
     const { ctx } = this;
-    const name = room.info.name;
-    const count = this.countIn(room.id);
-    let dots = room.accounts.filter((a) => this.sim.accounts.has(a));
-    let countText = count > 0 ? String(count) : '';
-    let cw = countText ? this.measure(LABEL_FONT, countText) + 14 : 0;
-    // nome cortado para caber na largura da coluna; com pouco espaço, o nome vale mais que a
-    // contagem e as bolinhas; sem espaço nem para 3 letras, pílula compacta (só contagem)
-    let text = this.fit(ROOM_FONT, name, Math.min(180, maxW - (18 + dots.length * 10 + cw)));
-    if (text.length < Math.min(7, name.length)) {
-      const alone = this.fit(ROOM_FONT, name, maxW - 18);
-      if (alone.length >= 4) {
-        text = alone;
-        dots = [];
-        countText = '';
-        cw = 0;
-      }
-    }
-    const extras = 18 + dots.length * 10 + cw;
-    // Só vira pílula compacta quando o nome precisou ser cortado (nomes curtos como "app" cabem inteiros).
-    const compact = text !== name && text.length < 4;
-    const tw = compact ? 0 : this.measure(ROOM_FONT, text);
-    const w = Math.round(compact ? Math.max(12, 10 + cw + dots.length * 10) : tw + extras);
-    const h = 22;
+    const font = `700 ${lounge ? 10.5 : 10}px ${UI_FONT}`;
+    const label = lounge ? name : name.toLocaleUpperCase('pt-BR');
+    const text = this.fit(font, label, Math.max(24, maxW - 20));
+    if (!text) return;
+    const w = Math.round(this.measure(font, text) + 18);
+    const h = 17;
     const x = Math.round(cx - w / 2);
     const y = Math.round(cy - h - 4);
     ctx.save();
-    ctx.globalAlpha = room.lightOn ? 1 : 0.8;
-    ctx.fillStyle = 'rgba(16,20,32,0.28)';
+    ctx.fillStyle = 'rgba(8, 12, 20, 0.42)';
     ctx.beginPath();
-    ctx.roundRect(x, y + 2, w, h, 7);
+    ctx.roundRect(x + 1, y + 2, w, h, 6);
     ctx.fill();
-    ctx.fillStyle = 'rgba(22,27,40,0.9)';
+    ctx.fillStyle = lounge ? 'rgba(30, 42, 62, 0.9)' : 'rgba(17, 23, 36, 0.92)';
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 7);
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = lounge ? 'rgba(124, 200, 255, 0.4)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.font = font;
+    ctx.fillStyle = lounge ? '#cbe8ff' : '#e8eefb';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
+    ctx.textAlign = 'left';
+    ctx.restore();
+    this.place(x, y, w, h);
+  }
+
+  /** Etiqueta discreta do projeto/sala acima do piso; sem contagem nem bolinhas para não competir com os agentes. */
+  private drawRoomPill(room: RoomState, cx: number, cy: number, maxW: number, now: number, displayName?: string): void {
+    const { ctx } = this;
+    const name = displayName ?? room.info.name;
+    const font = `600 10.5px ${UI_FONT}`;
+    const text = this.fit(font, name, Math.max(24, maxW - 16));
+    if (!text) return;
+    const tw = this.measure(font, text);
+    const w = Math.round(tw + 14);
+    const h = 18;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(cy - h - 4);
+    ctx.save();
+    ctx.globalAlpha = room.lightOn ? 0.92 : 0.72;
+    ctx.fillStyle = 'rgba(16,20,32,0.22)';
+    ctx.beginPath();
+    ctx.roundRect(x, y + 2, w, h, 6);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(22,27,40,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
     ctx.fill();
     this.drawActivityBar(room.activity, x, y, h, now);
-    let dx = x + 10;
-    if (!compact) {
-      ctx.font = ROOM_FONT;
-      ctx.fillStyle = room.activity === 'rest' ? '#aab2c2' : '#f3f5fa';
-      ctx.fillText(text, x + 10, y + h / 2 + 1);
-      dx = x + 10 + tw + 8;
-    }
-    for (const id of dots) {
-      accountDot(ctx, dx + 3, y + h / 2, 3.5, this.sim.accounts.get(id)!);
-      dx += 10;
-    }
-    if (countText) {
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      ctx.beginPath();
-      ctx.roundRect(dx + 2, y + 4, cw - 4, h - 8, 5);
-      ctx.fill();
-      ctx.font = LABEL_FONT;
-      ctx.fillStyle = '#dfe5f2';
-      ctx.fillText(countText, dx + 7, y + h / 2 + 0.5);
-    }
+    ctx.font = font;
+    ctx.fillStyle = room.activity === 'rest' ? '#aab2c2' : '#f3f5fa';
+    ctx.fillText(text, x + 9, y + h / 2 + 1);
     ctx.restore();
     this.place(x, y, w, h);
   }
@@ -604,27 +620,6 @@ export class Overlay {
     ctx.roundRect(x, y, 5, h, [7, 0, 0, 7]);
     ctx.fill();
     ctx.restore();
-  }
-
-  private drawCorePill(name: string, cx: number, cy: number, maxW: number): void {
-    const { ctx } = this;
-    // fonte um pouco menor antes de cortar o nome
-    const font = this.measure(CORE_FONT, name) <= maxW - 14 ? CORE_FONT : CORE_FONT_SMALL;
-    const text = this.fit(font, name, maxW - 14);
-    if (text.length < 3) return;
-    const tw = this.measure(font, text);
-    const w = Math.round(tw + 14);
-    const h = 18;
-    const x = Math.round(cx - w / 2);
-    const y = Math.round(cy - h - 4);
-    ctx.fillStyle = 'rgba(22,27,40,0.62)';
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 6);
-    ctx.fill();
-    ctx.font = font;
-    ctx.fillStyle = '#e8ecf5';
-    ctx.fillText(text, x + 7, y + h / 2 + 1);
-    this.place(x, y, w, h);
   }
 
   // =================================================================== balões
@@ -651,7 +646,7 @@ export class Overlay {
     return b;
   }
 
-  private bubbleFor(ch: Character, head: HeadInfo, now: number, opts: WorldOptions, selected: boolean, hovered: boolean): Bubble | null {
+  private bubbleFor(ch: Character, head: HeadInfo, now: number, opts: WorldOptions, selected: boolean, hovered: boolean, suppressActivity = false): Bubble | null {
     if (opts.bubbles === 'none') return null;
     if (ch.mode === 'wait') return this.takeBubble(ch, head, '✋', this.sim.visit ? tr('Esperando o dono') : waitBubbleText(ch.info.waitingFor), 'alert', 100, 1, now);
     if (ch.bubbleText && now < ch.bubbleUntil) {
@@ -668,6 +663,8 @@ export class Overlay {
       const sb = this.shellBubble(ch, head, now, opts, selected, hovered);
       if (sb) return sb;
     }
+    // Com a etiqueta completa (nome + projeto + tarefa), a atividade comum já está nela.
+    if (suppressActivity) return null;
     if (!act || ch.leaving) return null;
     const age = now - ch.activityChangedAt;
     if (selected) return this.takeBubble(ch, head, act.icon, act.text, 'info', 80, 1, ch.activityChangedAt);
@@ -902,23 +899,14 @@ export class Overlay {
 
   // =================================================================== etiquetas
 
-  /** Larguras das partes da etiqueta. O selo da ferramenta ("CODEX", "GROK"), como o "SUB", só aparece fora do modo compacto. */
-  private labelWidth(l: Label): { nameW: number; chipW: number; badgeW: number; codexW: number } {
-    const ch = l.ch;
-    const acc = this.sim.accounts.get(ch.info.account);
-    const nameW = this.measure(LABEL_FONT, ch.info.name);
-    const chipW = acc ? 13 : 0;
-    const visitor = ch === this.sim.visitor;
-    const badgeW = visitor ? this.measure(BADGE_FONT, visitorBadge()) + 7 : ch.info.kind === 'sub' && !l.compact ? this.measure(BADGE_FONT, 'SUB') + 7 : 0;
-    const tool = l.compact ? undefined : toolBadge(ch.info.provider, acc?.name);
-    const codexW = tool ? this.measure(BADGE_FONT, tool) + 7 : 0;
-    return { nameW, chipW, badgeW, codexW };
+  /** Largura da etiqueta: só o nome. */
+  private labelWidth(l: Label): number {
+    return this.measure(LABEL_FONT, l.ch.info.name);
   }
 
   /** Posiciona a etiqueta: nos pés (ou acima da cabeça); se colidir, tenta o outro lado. */
   private placeLabel(l: Label): boolean {
-    const { nameW, chipW, badgeW, codexW } = this.labelWidth(l);
-    const w = Math.round(nameW + 10 + chipW + (badgeW ? badgeW + 3 : 0) + (codexW ? codexW + 3 : 0));
+    const w = Math.round(this.labelWidth(l) + 12);
     const h = LABEL_H;
     const x = Math.round(this.sx(l.head.x) - w / 2);
     const below = Math.round(this.sy(l.head.feetY) + 3);
@@ -940,73 +928,28 @@ export class Overlay {
   private drawLabel(l: Label, sel: { agent: string | null; hover: string | null }): void {
     const { ctx } = this;
     const ch = l.ch;
-    const acc = this.sim.accounts.get(ch.info.account);
-    const sub = ch.info.kind === 'sub';
-    const codex = ch.info.provider === 'codex' || acc?.provider === 'codex';
-    const { nameW, chipW, badgeW, codexW } = this.labelWidth(l);
     const { x, y, w, h } = l;
     const selected = sel.agent === ch.id;
-    ctx.fillStyle = selected ? 'rgba(18,96,140,0.95)' : ch.mode === 'wait' ? 'rgba(120,78,0,0.92)' : 'rgba(22,26,38,0.82)';
+    ctx.fillStyle = selected ? 'rgba(18,96,140,0.95)' : ch.mode === 'wait' ? 'rgba(120,78,0,0.92)' : 'rgba(22,26,38,0.9)';
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 7.5);
     ctx.fill();
-    let cx = x + 4;
-    if (acc && codex) {
-      // Codex: chip vazado de cantos em degrau (fundo escuro, borda e letra na cor da conta), como nos painéis.
-      steppedRect(ctx, cx, y + h / 2 - 5, 10, 10, 2);
-      ctx.fillStyle = CODEX_CHIP_BG;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = acc.color;
-      steppedRect(ctx, cx + 0.75, y + h / 2 - 4.25, 8.5, 8.5, 1.6);
-      ctx.stroke();
-      ctx.font = CHIP_FONT;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = acc.color;
-      ctx.fillText(acc.short.slice(0, 1), cx + 5, y + h / 2 + 0.5);
-      ctx.textAlign = 'left';
-      cx += chipW;
-    } else if (acc) {
+    // Faixa lateral com a cor do projeto: ajuda a saber de onde é o agente.
+    const room = this.sim.rooms.get(ch.roomId);
+    if (room) {
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = room.theme.accent;
       ctx.beginPath();
-      ctx.arc(cx + 5, y + h / 2, 5, 0, Math.PI * 2);
-      ctx.fillStyle = acc.color;
+      ctx.roundRect(x, y, 3, h, [7.5, 0, 0, 7.5]);
       ctx.fill();
-      ctx.font = CHIP_FONT;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = luminance(acc.color) > 0.62 ? '#1d2330' : '#ffffff';
-      ctx.fillText(acc.short.slice(0, 1), cx + 5, y + h / 2 + 0.5);
-      ctx.textAlign = 'left';
-      cx += chipW;
+      ctx.restore();
     }
     ctx.font = LABEL_FONT;
     ctx.fillStyle = '#f5f7fb';
-    ctx.fillText(ch.info.name, cx + 1, y + h / 2 + 0.5);
-    cx += nameW + 4;
-    if (badgeW) {
-      ctx.fillStyle = ch.appearance.lanyard ?? '#f2b33d';
-      ctx.beginPath();
-      ctx.roundRect(cx, y + 3, badgeW, h - 6, 4);
-      ctx.fill();
-      ctx.font = BADGE_FONT;
-      ctx.fillStyle = '#2a2000';
-      ctx.fillText(ch === this.sim.visitor ? visitorBadge() : 'SUB', cx + 3.5, y + h / 2 + 0.5);
-      cx += badgeW + 3;
-    } else if (sub) {
-      // selo compacto: pontinho na cor do crachá
-      ctx.fillStyle = ch.appearance.lanyard ?? '#f2b33d';
-      ctx.beginPath();
-      ctx.arc(x + w - 3, y + 3, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (codexW) {
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.beginPath();
-      ctx.roundRect(cx, y + 3, codexW, h - 6, 3);
-      ctx.fill();
-      ctx.font = BADGE_FONT;
-      ctx.fillStyle = '#e8ecf5';
-      ctx.fillText(toolBadge(ch.info.provider, acc?.name) ?? '', cx + 3.5, y + h / 2 + 0.5);
-    }
+    ctx.textAlign = 'center';
+    ctx.fillText(ch.info.name, x + w / 2, y + h / 2 + 0.5);
+    ctx.textAlign = 'left';
   }
 }
 

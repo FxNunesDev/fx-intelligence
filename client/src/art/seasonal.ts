@@ -8,25 +8,53 @@ export function renderSeasonalProp(kind: SeasonalProp): BufSprite {
   const b = new PixelBuf(40, 64);
   const rect = (x: number, y: number, w: number, h: number, c: string) => b.rect(x, y, w, h, c);
   if (kind === 'tree') {
-    b.shadow(20, 59, 17, 3, '#252c39', 0.22);
-    rect(17, 49, 6, 9, '#80573d');
-    for (let row = 0; row < 4; row++) {
-      const y = 13 + row * 8;
-      const half = 6 + row * 3;
-      rect(20 - half, y, half * 2 + 1, 9, '#245644');
-      rect(22 - half, y, half * 2 - 4, 6, '#387956');
-      rect(22 - half, y + 1, half - 1, 3, '#4d9361');
+    b.shadow(20, 59, 18, 3, '#252c39', 0.22);
+    // tronco
+    rect(17, 47, 6, 12, '#6b4a32');
+    rect(18, 47, 2, 12, '#8a6243');
+    rect(22, 47, 1, 12, '#4a3222');
+    // estrela no topo
+    const star = ['..y..', '.yyy.', 'yyyyy', '.yyy.', '..y..'];
+    b.stamp(star, 18, 2, { y: '#ffd76a' });
+    b.set(20, 4, '#fff2c4');
+    // camadas triangulares com sombreado (luz vinda da esquerda)
+    const tiers: readonly { top: number; bottom: number; half: number }[] = [
+      { top: 8, bottom: 17, half: 7 },
+      { top: 15, bottom: 26, half: 10 },
+      { top: 24, bottom: 36, half: 13 },
+      { top: 34, bottom: 47, half: 16 },
+      { top: 45, bottom: 54, half: 17 },
+    ];
+    for (const t of tiers) {
+      for (let y = t.top; y < t.bottom; y++) {
+        const k = (y - t.top) / Math.max(1, t.bottom - t.top - 1);
+        const half = 2 + (t.half - 2) * k;
+        const x0 = Math.round(20 - half);
+        const x1 = Math.round(20 + half);
+        for (let x = x0; x <= x1; x++) {
+          let c = '#2f6a4a';
+          if (x === x0 || x === x1) c = '#1f4a3a';
+          else if (x < x0 + (x1 - x0) * 0.3) c = '#4f9a63';
+          else if (x > x0 + (x1 - x0) * 0.78) c = '#26583f';
+          if (y === t.bottom - 1) c = '#1b3f33';
+          b.set(x, y, c);
+        }
+      }
+      // brilho no topo da camada
+      const ht = 2 + (t.half - 2) * 0.15;
+      b.hline(Math.round(20 - ht) + 1, Math.round(20 + ht) - 1, t.top, '#7cc47a');
     }
-    b.vline(20, 5, 13, '#ffe0a0');
-    b.hline(16, 24, 9, '#ffe0a0');
-    rect(18, 7, 5, 5, '#ffc45d');
-    for (const [x, y] of [[16, 20], [24, 24], [13, 31], [25, 36], [9, 42], [20, 43], [31, 44]]) {
-      rect(x, y, 3, 3, '#e05250');
-      b.set(x, y, '#ffb27b');
+    // enfeites simétricos
+    const orn: readonly [number, number, string][] = [
+      [15, 20, '#e05250'], [25, 22, '#ffd76a'], [13, 29, '#ffe8b2'],
+      [27, 31, '#e05250'], [10, 38, '#ffd76a'], [30, 40, '#ffe8b2'],
+      [8, 46, '#e05250'], [31, 47, '#ffd76a'], [20, 34, '#ffe8b2'],
+    ];
+    for (const [x, y, c] of orn) {
+      rect(x, y, 2, 2, c);
+      b.set(x, y, '#ffffff');
     }
-    for (const [x, y] of [[21, 17], [15, 26], [23, 30], [15, 38], [26, 42], [11, 47]]) {
-      rect(x, y, 2, 2, '#ffe8b2');
-    }
+    // presentes na base
     rect(3, 52, 10, 8, '#a82d42');
     rect(6, 51, 2, 9, '#e5c17b');
     rect(3, 54, 10, 1, '#e5c17b');

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FURNITURE, TILE, type FurnitureKind, type RoomTheme } from '../../art/api';
-import { BUILDING_H, COL_W, CORRIDOR_Y, setCoreLayout, SOUTH_Y } from '../constants';
-import { assembleBuilding, coreAreas } from './building';
+import { BUILDING_H, COL_W, CORRIDOR_Y, coreCols, ROOM_H, setCoreLayout, SOUTH_Y } from '../constants';
+import { MEETING_ROOM_ID, assembleBuilding, coreAreas } from './building';
 import { columnsFor, slotAt, slotColumn, slotRect, slotSide } from './geometry';
 import { layoutProjectRoom, roomVariant } from './room';
 import { layoutExterior, slotShell } from './exterior';
@@ -22,32 +22,35 @@ function roomsFor(slots: number[]): AreaLayout[] {
 }
 
 describe('mapeamento de slots', () => {
+  beforeAll(() => setCoreLayout('full'));
+
   it('coluna = núcleo + floor(slot/2); par = norte, ímpar = sul', () => {
-    expect(slotColumn(0)).toBe(2);
-    expect(slotColumn(1)).toBe(2);
-    expect(slotColumn(2)).toBe(3);
-    expect(slotColumn(7)).toBe(5);
+    // Núcleo completo (full) ocupa 3 colunas: NOTEBOOK, PC ESCRITORIO/SRV/PC-REMOTO e Lounge social.
+    expect(slotColumn(0)).toBe(3);
+    expect(slotColumn(1)).toBe(3);
+    expect(slotColumn(2)).toBe(4);
+    expect(slotColumn(7)).toBe(6);
     expect(slotSide(0)).toBe('north');
     expect(slotSide(1)).toBe('south');
     expect(slotSide(6)).toBe('north');
-    expect(slotAt(3, 'south')).toBe(3);
+    expect(slotAt(4, 'south')).toBe(3);
     expect(slotAt(slotColumn(9), slotSide(9))).toBe(9);
   });
 
   it('retângulos das salas não se sobrepõem e respeitam o corredor', () => {
     const a = slotRect(0);
     const b = slotRect(1);
-    expect(a).toEqual({ x: 2 * COL_W, y: 0, w: COL_W, h: 12 });
+    expect(a).toEqual({ x: 3 * COL_W, y: 0, w: COL_W, h: 12 });
     expect(b.y).toBe(SOUTH_Y);
     expect(a.y + a.h).toBe(CORRIDOR_Y);
     expect(b.y + b.h).toBe(BUILDING_H);
   });
 
   it('largura do prédio: núcleo + maior coluna usada + 1 (mínimo 1 coluna de projeto)', () => {
-    expect(columnsFor([])).toBe(3);
-    expect(columnsFor([0, 1])).toBe(3);
-    expect(columnsFor([5])).toBe(5);
-    expect(columnsFor([2, 11])).toBe(8);
+    expect(columnsFor([])).toBe(4);
+    expect(columnsFor([0, 1])).toBe(4);
+    expect(columnsFor([5])).toBe(6);
+    expect(columnsFor([2, 11])).toBe(9);
   });
 });
 
@@ -138,11 +141,36 @@ describe('layout do prédio', () => {
     for (const [, n] of groups) expect(n).toBe(2);
   });
 
+  it('Sala de Reunião fica na coluna 2 ao sul com mesa, quadro e 8 assentos alcançáveis', () => {
+    const meeting = coreAreas().find((a) => a.id === MEETING_ROOM_ID)!;
+    expect(meeting).toBeDefined();
+    expect(meeting.rect).toEqual({ x: 2 * COL_W, y: SOUTH_Y, w: COL_W, h: ROOM_H });
+    expect(meeting.wallItems.some((w) => w.kind === 'whiteboard')).toBe(true);
+    expect(meeting.wallItems.some((w) => w.kind === 'door_frame')).toBe(true);
+    expect(meeting.furniture.some((f) => f.kind === 'meeting_table')).toBe(true);
+    const seats = meeting.spots.filter((s) => s.kind === 'stool');
+    expect(seats).toHaveLength(8);
+    for (const seat of seats) {
+      expect(b.grid.walkable(seat.tx, seat.ty), seat.id).toBe(true);
+      expect(reachable(seat.tx, seat.ty), seat.id).toBe(true);
+    }
+    const door = meeting.door!;
+    expect(door).toEqual({ x: 2 * COL_W + 7, y: SOUTH_Y, w: 2, h: 2 });
+    for (let x = door.x; x < door.x + door.w; x += 1) {
+      expect(b.grid.walkable(x, door.y)).toBe(true);
+      expect(b.grid.walkable(x, door.y + door.h - 1)).toBe(true);
+      expect(reachable(x, door.y)).toBe(true);
+    }
+    expect(hiddenWallItems(meeting)).toEqual([]);
+    // A sala não desloca os slots de projeto (continuam começando na coluna 3 no layout full).
+    expect(slotColumn(0)).toBe(3);
+  });
+
   it('corredor alterna bebedouro e banco nas colunas de projeto, sem excesso de plantas', () => {
     const coolers = b.corridor.furniture.filter((f) => f.kind === 'water_cooler');
-    expect(coolers.length).toBeGreaterThanOrEqual(Math.ceil((cols - 2) / 2));
+    expect(coolers.length).toBeGreaterThanOrEqual(Math.ceil((cols - coreCols()) / 2));
     const benches = b.corridor.furniture.filter((f) => f.kind === 'bench');
-    expect(benches.length).toBeGreaterThanOrEqual(Math.floor((cols - 2) / 2));
+    expect(benches.length).toBeGreaterThanOrEqual(Math.floor((cols - coreCols()) / 2));
     const plants = b.corridor.furniture.filter((f) => f.kind === 'plant_tall' || f.kind === 'plant_small');
     expect(plants.length).toBeLessThanOrEqual(cols * 2);
   });

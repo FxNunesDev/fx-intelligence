@@ -1,12 +1,13 @@
 // Simulação do escritório: concilia snapshots do servidor com os personagens e salas do mundo,
 // planeja comportamentos e executa as filas de passos a cada frame.
 import { partsKey } from '../../../../shared/appearance';
+import { isPresentWorkerTask } from '../../../../shared/fx-task-presence';
 import type { AgentInfo, AgentStatus, OfficeSnapshot, Provider, RoomInfo } from '../../../../shared/types';
 import type { ArtModule, Dir, RoomTheme } from '../../art/api';
-import type { WorldOptions } from '../api';
+import type { FxWorkerVisual, WorldOptions } from '../api';
 import { COL_W, COMPACT_DELAY_MS, DISMANTLE_DELAY_MS, FOOT_DX, FOOT_DY, MISSING_DEBOUNCE_MS, RUN_SPEED, TILE, WALK_SPEED } from '../constants';
 import { assembleBuilding, type BuildingLayout } from '../layout/building';
-import { RECEPTION_ID } from '../layout/core';
+import { RECEPTION_ID, SOCIAL_LOUNGE_ID } from '../layout/core';
 import { columnsFor, inRect } from '../layout/geometry';
 import { layoutProjectRoom } from '../layout/room';
 import type { SpotDef, SpotKind } from '../layout/types';
@@ -91,6 +92,12 @@ const INITIAL_LOUNGE_MIN_IDLE_MS = 90_000;
 const INITIAL_OUTING_DELAY_MS = 5_000;
 const ENTER_MS = 180;
 
+function stableWorkerSeed(value: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
+
 function between(rng: () => number, a: number, b: number): number {
   return a + rng() * (b - a);
 }
@@ -126,6 +133,8 @@ export class Sim {
   accounts = new Map<string, { short: string; color: string; name: string; provider?: Provider }>();
   /** Depuração: salas/agentes extras mesclados a cada snapshot (sessões simuladas). */
   injected: { rooms: RoomInfo[]; agents: AgentInfo[] } = { rooms: [], agents: [] };
+  /** Presença real do FX Worker, separada da injeção de depuração. */
+  private fxWorkerSnapshot: { rooms: RoomInfo[]; agents: AgentInfo[] } = { rooms: [], agents: [] };
   /** Depuração: campos sobrepostos a agentes reais do snapshot (ex.: shells forçados). */
   readonly agentPatches = new Map<string, Partial<AgentInfo>>();
   /** Efeitos pontuais (confete) para o render desenhar; o render esvazia a lista. */
@@ -197,7 +206,16 @@ export class Sim {
   // =================================================================== snapshot
 
   applySnapshot(input: OfficeSnapshot, now: number): void {
-    let snap = this.injected.rooms.length || this.injected.agents.length ? { ...input, rooms: [...input.rooms, ...this.injected.rooms], agents: [...input.agents, ...this.injected.agents] } : input;
+    const localProjectIds = new Map(input.rooms.map((room) => [room.id, `fx-worker:core:recepcao:project:${stableWorkerSeed(room.id).toString(16)}`]));
+    const localRooms = input.rooms.map((room) => ({ ...room, id: localProjectIds.get(room.id)!, slot: 10_000 + room.slot }));
+    const localAgents = input.agents.map((agent) => ({ ...agent, roomId: localProjectIds.get(agent.roomId) ?? 'fx-worker:core:recepcao:project:other' }));
+    // Snapshot de visita (contas fictícias `world:`) e o Sim da cena Visita não passam
+    // pela reescrita fx-worker: as salas/andares mantêm os ids do prédio visitado.
+    const isWorldSnapshot = input.accounts.some((a) => a.id.startsWith('world:'));
+    const localSnapshot = input.meta.demo || this.visit || isWorldSnapshot ? input : { ...input, rooms: localRooms, agents: localAgents };
+    const extraRooms = [...this.injected.rooms, ...this.fxWorkerSnapshot.rooms];
+    const extraAgents = [...this.injected.agents, ...this.fxWorkerSnapshot.agents];
+    let snap = extraRooms.length || extraAgents.length ? { ...localSnapshot, rooms: [...localSnapshot.rooms, ...extraRooms], agents: [...localSnapshot.agents, ...extraAgents] } : localSnapshot;
     if (this.agentPatches.size) {
       const patches = this.agentPatches;
       snap = { ...snap, agents: snap.agents.map((a) => (patches.has(a.id) ? { ...a, ...patches.get(a.id) } : a)) };
@@ -288,6 +306,41 @@ export class Sim {
     if (this.lastSnapshot) this.applySnapshot(this.lastSnapshot, now);
   }
 
+  /** Converte estados verdadeiros do gateway FX em personagens visíveis no posto do computador. */
+  setFxWorkers(workers: readonly FxWorkerVisual[]): void {
+    const rooms: RoomInfo[] = [];
+    const agents: AgentInfo[] = [];
+    const now = Date.now();
+    for (const worker of workers) {
+      const seed = stableWorkerSeed(worker.id);
+      // Cada PC tem seu posto. Tarefas antigas permanecem em Conversas.
+      const roomId = `fx-worker:${worker.coreRoomId}:worker:${worker.id}`;
+      rooms.push({ id: roomId, name: worker.name, path: '', slot: 10_000 + rooms.length, seed, createdAt: now });
+      const visible = worker.online ? worker.tasks.filter(task => isPresentWorkerTask(task.state)) : [];
+      for (const task of visible) {
+        const id = `fx-agent:${worker.id}:${task.id}`;
+        const waiting = task.state === 'waiting';
+        const working = ['starting', 'working'].includes(task.state);
+        const status = waiting ? 'waiting' : working ? 'working' : 'idle';
+        const completed = task.state === 'idle' && task.id !== 'standby';
+        const taskText = (completed ? 'Tarefa concluída · descansando no Lounge' : task.activity || (status === 'idle' ? 'Conectado · aguardando tarefa' : task.title)).slice(0, 46);
+        const at = now;
+        const name = ((task.agentName || '').trim() || task.title || worker.name).slice(0, 22);
+        agents.push({
+          id, kind: 'main', provider: 'opencode', roomId, name,
+          look: seed % 2 ? 'f' : 'm', role: status === 'idle' ? `Representação do Worker ${worker.name}` : `Tarefa · ${worker.name}${task.mode === 'plan' ? ' · Planejar' : task.mode === 'build' ? ' · Executar' : ''}`,
+          title: completed ? task.title : status === 'idle' ? 'Sem tarefa em execução' : task.title, sessionId: id, account: `fx:${worker.id}`, status,
+          ...(waiting ? { waitingFor: taskText } : {}),
+          activity: { id: `${id}:${task.state}:${task.activity ?? ''}`, kind: completed ? 'done' : waiting ? 'ask' : status === 'idle' ? 'wait' : 'run', icon: completed ? '✅' : waiting ? '✋' : status === 'idle' ? '⌛' : '⌨️', text: taskText, ...(task.project ? { detail: task.project.slice(0, 300) } : {}), at },
+          recent: [], tasks: [], ...(task.model ? { model: task.model } : {}), startedAt: at, lastEventAt: at, statusSince: at,
+          stats: { toolCalls: 0, tokensIn: 0, tokensOut: 0, subagents: 0 }, seed,
+        });
+      }
+    }
+    this.fxWorkerSnapshot = { rooms, agents };
+    if (this.lastSnapshot) this.reapply(this.now || now);
+  }
+
   private createRoom(r: RoomInfo, first: boolean, now: number): RoomState {
     let theme = FALLBACK_THEME;
     try {
@@ -297,7 +350,8 @@ export class Sim {
     }
     // a primeira vaga livre do prédio (o slot do servidor só dá a ordem de chegada)
     const slot = this.freeSlot();
-    const layout = layoutProjectRoom({ id: r.id, slot, seed: r.seed }, theme);
+    const coreId = /^fx-worker:(core:[^:]+)/.exec(r.id)?.[1] ?? null;
+    const layout = (coreId && this.building.core.find((area) => area.id === coreId)) || layoutProjectRoom({ id: r.id, slot, seed: r.seed }, theme);
     const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first, slot);
     this.rooms.set(r.id, rs);
     return rs;
@@ -306,7 +360,7 @@ export class Sim {
   /** Menor vaga sem sala (contando as que ainda estão desmontando). */
   private freeSlot(): number {
     const used = new Set<number>();
-    for (const r of this.rooms.values()) if (r.phase !== 'gone') used.add(r.slot);
+    for (const r of this.rooms.values()) if (!r.id.startsWith('fx-worker:') && r.phase !== 'gone') used.add(r.slot);
     let slot = 0;
     while (used.has(slot)) slot++;
     return slot;
@@ -343,6 +397,7 @@ export class Sim {
         // pedido atendido: moedinhas pelo trabalho
         if (act.kind === 'done' && ch.info.kind === 'main') this.social.turnDone(ch, now);
       }
+      if (act.kind === 'done') ch.restAfterTask = true;
     }
     // fim de um shell: comemora ou lamenta (uma vez por notificação)
     const sd = latestShellDone(a);
@@ -362,6 +417,7 @@ export class Sim {
     if (mode === ch.mode) return;
     const prev = ch.mode;
     ch.mode = mode;
+    if (mode !== 'idle') ch.restAfterTask = false;
     if (prev === 'idle' && mode !== 'idle') ch.nextOutingAt = 0;
     if (ch.icon === 'zzz') ch.setIcon(null, 0, this.now);
     this.refreshShell(ch, this.now);
@@ -493,8 +549,35 @@ export class Sim {
     const home = this.spots.get(ch.homeSpot);
     // primeiro passeio só depois de alguns segundos: a carga inicial mostra todos no lugar
     ch.nextOutingAt = now + INITIAL_OUTING_DELAY_MS + idleSitMs(ch.rng, this.options().liveliness) * ch.rng();
+    if (ch.mode === 'idle') {
+      // Só uma minoria dos ociosos de verdade (parados há um tempo, sem cochilar) começa
+      // no sofá do Lounge — os demais começam na própria mesa e passeiam depois
+      // (nextOutingAt). Sem isto, todo ocioso nascia no Lounge, fora da mesa.
+      const relaxing =
+        !!home &&
+        roomsSeated.has(ch.roomId) &&
+        now - ch.info.statusSince >= INITIAL_LOUNGE_MIN_IDLE_MS &&
+        !isLongIdle(ch.info.status, ch.info.statusSince, now) &&
+        ch.rng() < INITIAL_LOUNGE_SHARE;
+      if (relaxing) {
+        const seats = this.spots.ofKind('sofa').concat(this.spots.ofKind('armchair'), this.spots.ofKind('beanbag')).filter((spot) => spot.areaId === SOCIAL_LOUNGE_ID && this.spots.isFree(spot.id, ch.id));
+        const seat = seats[Math.floor(ch.rng() * seats.length)];
+        if (seat && this.spots.reserve(seat.id, ch.id)) {
+          ch.tempSpots.push(seat.id);
+          this.snapTo(ch, seat);
+          return;
+        }
+      }
+      if (home) {
+        this.snapTo(ch, home);
+        roomsSeated.add(ch.roomId);
+        return;
+      }
+      // Sem mesa (sala cheia): o ocioso NÃO some; fica em pé na própria sala (ou na recepção) e pode circular.
+      this.placeOverflow(ch);
+      return;
+    }
     const relaxing =
-      ch.mode === 'idle' &&
       !!home &&
       roomsSeated.has(ch.roomId) &&
       now - ch.info.statusSince >= INITIAL_LOUNGE_MIN_IDLE_MS &&
@@ -556,7 +639,7 @@ export class Sim {
 
   /** Recalcula o prédio (largura, grade, spots) a partir das salas presentes. */
   relayout(force = false): void {
-    const present = [...this.rooms.values()].filter((r) => r.present);
+    const present = [...this.rooms.values()].filter((r) => r.present && !r.id.startsWith('fx-worker:'));
     let cols = columnsFor(present.map((r) => r.slot));
     const cur = this.building.cols;
     if (cols < cur && !force) {
@@ -1226,8 +1309,31 @@ export class Sim {
     const room = this.rooms.get(ch.roomId);
     if (!room || !room.present) return this.planLobby(ch, room);
     this.assignHome(ch);
-    if (!ch.homeSpot) return this.planOverflow(ch, room);
+    if (!ch.homeSpot) {
+      // Sem mesa (sala lotada): o ocioso também sai para passear pela área comum/Lounge; entre um
+      // passeio e outro, fica em pé na própria sala (planOverflow).
+      if (ch.mode === 'idle') {
+        if (!ch.nextOutingAt) ch.nextOutingAt = now + INITIAL_OUTING_DELAY_MS + idleSitMs(ch.rng, this.options().liveliness) * ch.rng();
+        if (now >= ch.nextOutingAt) {
+          if (this.planOuting(ch, now)) return true;
+          ch.nextOutingAt = now + idleSitMs(ch.rng, this.options().liveliness);
+        }
+      }
+      return this.planOverflow(ch, room);
+    }
     ch.standTile = null;
+    if (ch.mode === 'idle' && ch.restAfterTask) {
+      if (now < ch.reactUntil) return false;
+      const loungeSeats = this.spots.ofKind('sofa').concat(this.spots.ofKind('armchair'), this.spots.ofKind('beanbag'), this.spots.ofKind('cafe_seat')).filter((spot) => spot.areaId === SOCIAL_LOUNGE_ID);
+      if (ch.atSpot && loungeSeats.some((spot) => spot.id === ch.atSpot) && this.spots.ownerOf(ch.atSpot) === ch.id) return false;
+      const seat = loungeSeats.filter((spot) => this.spots.isFree(spot.id, ch.id)).sort((a, b) => Math.abs(a.tx - ch.tx) + Math.abs(a.ty - ch.ty) - Math.abs(b.tx - ch.tx) - Math.abs(b.ty - ch.ty))[0];
+      if (!seat || !this.reserveTemp(ch, seat)) return false;
+      const steps: Step[] = [];
+      this.pushLeave(ch, steps);
+      steps.push({ t: 'go', tx: seat.tx, ty: seat.ty }, { t: 'enter', spot: seat.id });
+      ch.queue.push(...steps);
+      return true;
+    }
     // sala apagada: o primeiro a chegar acende a luz
     if (!room.lightOn && room.phase !== 'dismantling' && !this.switchClaimValid(room)) {
       room.switchClaim = ch.id;
@@ -1247,7 +1353,8 @@ export class Sim {
     }
     if (ch.atSpot !== ch.homeSpot) return this.planGoHome(ch, now);
     ch.arriving = false;
-    if (ch.mode === 'idle' && !this.longIdle(ch, now)) {
+    if (ch.mode === 'idle') {
+      // Todo ocioso pode rodar: o tempo de ócio só espaça mais os passeios, nunca prende na sala.
       if (!ch.nextOutingAt) ch.nextOutingAt = now + idleSitMs(ch.rng, this.options().liveliness);
       if (now >= ch.nextOutingAt) {
         if (this.planOuting(ch, now)) return true;
@@ -1541,7 +1648,8 @@ export class Sim {
       shelf: !!this.spots.findFree('shelf', { by: ch.id }),
       arcade: !!this.spots.findFree('arcade', { by: ch.id }),
       snack: !!this.spots.findFree('snack', { by: ch.id }),
-      stretch: true,
+      // Alongar em pé no lugar só faz sentido para quem tem mesa; sem mesa, escolhe outro passeio.
+      stretch: !!ch.homeSpot,
       mirror: !!this.social.plan('mirror', 1, ch),
       phone: !!this.randomFree(PHONE_SEATS, ch),
     };
@@ -1684,7 +1792,11 @@ export class Sim {
   pushHome(ch: Character, held: 'none' | 'coffee' | 'water'): void {
     const home = this.spots.get(ch.homeSpot);
     ch.queue.push({ t: 'do', fn: () => this.releaseTemp(ch) });
-    if (!home) return;
+    if (!home) {
+      // Sem mesa: agenda o próximo passeio para não sair emendado (fica no destino e depois volta).
+      ch.queue.push({ t: 'do', fn: () => (ch.nextOutingAt = this.now + idleSitMs(ch.rng, this.options().liveliness)) });
+      return;
+    }
     ch.queue.push({ t: 'go', tx: home.tx, ty: home.ty, held }, { t: 'enter', spot: home.id });
     ch.queue.push({ t: 'do', fn: () => (ch.nextOutingAt = this.now + idleSitMs(ch.rng, this.options().liveliness)) });
   }

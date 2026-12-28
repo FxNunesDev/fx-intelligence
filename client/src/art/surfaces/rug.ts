@@ -1,5 +1,5 @@
 // Tapetes decorativos (puros): borda escura, filete claro, franjas nas pontas e padrão no campo.
-import { ramp, shade } from '../core/color';
+import { mix, ramp, shade } from '../core/color';
 import { PixelBuf } from '../core/pixbuf';
 
 export function renderRug(w: number, h: number, color: string, seed: number): PixelBuf {
@@ -44,5 +44,28 @@ export function renderRug(w: number, h: number, color: string, seed: number): Pi
   }
   // Cantos arredondados.
   for (const [cx, cy] of [[x0, 0], [x1, 0], [x0, h - 1], [x1, h - 1]] as const) b.clear(cx, cy);
+  // Motivos decorativos: acento nos cantos e medalhão central.
+  const ac = mix(m.hi, '#e8c56a', 0.45);
+  const motif = (cx: number, cy: number) => {
+    b.set(cx, cy, ac);
+    b.set(cx - 1, cy, ac);
+    b.set(cx + 1, cy, ac);
+    b.set(cx, cy - 1, ac);
+    b.set(cx, cy + 1, ac);
+  };
+  if (fw > 12 && fh > 9) {
+    motif(fx + 3, fy + 3);
+    motif(fx + fw - 4, fy + 3);
+    motif(fx + 3, fy + fh - 4);
+    motif(fx + fw - 4, fy + fh - 4);
+    const mx = fx + Math.floor(fw / 2);
+    const my = fy + Math.floor(fh / 2);
+    for (let d = 0; d <= 3; d++) {
+      b.set(mx - d, my, d === 3 ? m.hi : ac);
+      b.set(mx + d, my, d === 3 ? m.hi : ac);
+      b.set(mx, my - d, d === 3 ? m.hi : ac);
+      b.set(mx, my + d, d === 3 ? m.hi : ac);
+    }
+  }
   return b;
 }

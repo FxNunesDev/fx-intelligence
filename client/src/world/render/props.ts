@@ -118,6 +118,30 @@ function treeSprite(seed: number): PropSprite {
   return { canvas: c, ax: 18, ay: 45 };
 }
 
+/** Árvore florida (cerejeira): copa rosa para dar cor ao jardim. */
+function blossomTreeSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(36, 48);
+  shadowEllipse(ctx, 18, 45, 12, 3, 0.25);
+  const p = new Painter(ctx, 36, 48);
+  for (let y = 30; y < 46; y++) {
+    for (let x = 16; x < 21; x++) {
+      const col = x === 16 ? '#8a6243' : x === 20 ? '#4a3222' : '#6b4a32';
+      p.set(x, y, col);
+    }
+  }
+  p.set(15, 45, '#4a3222');
+  p.set(21, 45, '#4a3222');
+  const variants = [
+    ['#8a4a63', '#b5617f', '#d98aa3', '#f2b6c8'],
+    ['#9a5570', '#c2738f', '#e39cb4', '#f7c9d6'],
+    ['#7d4259', '#a55a75', '#cf829c', '#eeb0c2'],
+  ];
+  canopy(p, rng, 18, 18, 11 + Math.floor(rng() * 3), variants[Math.floor(rng() * variants.length)], '#4a3245');
+  p.flush();
+  return { canvas: c, ax: 18, ay: 45 };
+}
+
 function pineSprite(seed: number): PropSprite {
   const rng = mulberry32(seed);
   const [c, ctx] = makeCanvas(28, 48);
@@ -321,6 +345,305 @@ function totemSprite(): PropSprite {
   return { canvas: c, ax: 7, ay: 32 };
 }
 
+/** Tufo de grama alta: algumas lâminas com tom mais claro no topo. */
+function tuftSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(11, 9);
+  const p = new Painter(ctx, 11, 9);
+  const greens = ['#356b3c', '#4b8a45', '#6aa956', '#8fcf6e'];
+  for (let i = 0; i < 7; i++) {
+    const x = 1 + Math.floor(rng() * 9);
+    const h = 2 + Math.floor(rng() * 4);
+    for (let k = 0; k < h; k++) p.set(x, 7 - k, greens[k === h - 1 ? 3 : 1 + (k % 2)]);
+  }
+  p.set(5, 8, '#264a36');
+  p.flush();
+  return { canvas: c, ax: 5, ay: 7 };
+}
+
+/** Pequeno grupo de flores silvestres com caule e miolo. */
+function wildflowersSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(15, 11);
+  const p = new Painter(ctx, 15, 11);
+  const petals = ['#f2d14b', '#f28aa5', '#ffffff', '#9b7be0', '#f08a5a'];
+  for (let i = 0; i < 5; i++) {
+    const x = 2 + Math.floor(rng() * 11);
+    const y = 3 + Math.floor(rng() * 4);
+    p.set(x, y + 3, '#3f8550');
+    p.set(x, y + 2, '#4b8a45');
+    const col = petals[Math.floor(rng() * petals.length)];
+    p.set(x - 1, y, col);
+    p.set(x + 1, y, col);
+    p.set(x, y - 1, col);
+    p.set(x, y, '#f2c14e');
+  }
+  p.flush();
+  return { canvas: c, ax: 7, ay: 9 };
+}
+
+/** Cogumelo com chapéu vermelho e pintinhas. */
+function mushroomSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(9, 8);
+  const p = new Painter(ctx, 9, 8);
+  for (let y = 4; y < 7; y++) for (let x = 3; x < 6; x++) p.set(x, y, '#e8dcc4');
+  for (let y = 2; y < 5; y++) {
+    const half = y === 2 ? 1 : y === 3 ? 3 : 4;
+    for (let x = 4 - half; x <= 4 + half; x++) p.set(x, y, y === 4 ? '#a83a33' : '#c94a3f');
+  }
+  p.set(3, 3, '#f2e6d0');
+  p.set(6, 4, '#f2e6d0');
+  p.set(5, 2, '#f2e6d0');
+  p.flush();
+  return { canvas: c, ax: 4, ay: 7 };
+}
+
+/** Toco de árvore com anéis na superfície. */
+function stumpSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(13, 10);
+  const p = new Painter(ctx, 13, 10);
+  for (let y = 4; y < 9; y++) {
+    for (let x = 1; x < 12; x++) {
+      const nx = (x - 6.5) / 5.5;
+      const ny = (y - 6.5) / 3;
+      if (nx * nx + ny * ny > 1) continue;
+      p.set(x, y, y < 6 ? '#8a6243' : y < 8 ? '#6b4a32' : '#4a3222');
+    }
+  }
+  for (let x = 3; x < 10; x++) p.set(x, 3, '#a0703f');
+  for (let x = 4; x < 9; x++) p.set(x, 4, '#b88a52');
+  p.set(6, 3, '#7a5232');
+  p.set(5, 4, '#7a5232');
+  p.set(7, 4, '#7a5232');
+  p.flush();
+  return { canvas: c, ax: 6, ay: 9 };
+}
+
+/** Pedrinhas espalhadas. */
+function pebblesSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(15, 9);
+  const p = new Painter(ctx, 15, 9);
+  const cols = ['#8d96a3', '#aab3bd', '#6b7385'];
+  for (let i = 0; i < 4; i++) {
+    const px0 = 2 + Math.floor(rng() * 10);
+    const py0 = 4 + Math.floor(rng() * 3);
+    const r = 1 + Math.floor(rng() * 2);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy <= r * r + 1) p.set(px0 + dx, py0 + dy, cols[i % cols.length]);
+      }
+    }
+  }
+  p.flush();
+  return { canvas: c, ax: 7, ay: 8 };
+}
+
+/** Casa de pássaro num poste. */
+function birdhouseSprite(seed: number): PropSprite {
+  const [c, ctx] = makeCanvas(10, 25);
+  const p = new Painter(ctx, 10, 25);
+  for (let y = 12; y < 24; y++) {
+    p.set(4, y, '#6b4a32');
+    p.set(5, y, '#4a3222');
+  }
+  for (let y = 4; y < 12; y++) {
+    for (let x = 2; x < 8; x++) p.set(x, y, y < 6 || x === 2 ? '#8a6243' : '#b07a54');
+  }
+  for (let x = 1; x < 9; x++) {
+    p.set(x, 3, '#5b3c25');
+    p.set(x, 2, '#4a3222');
+  }
+  p.set(4, 7, '#2b2018');
+  p.set(5, 7, '#2b2018');
+  p.set(3, 24, '#8d96a3');
+  p.set(6, 24, '#8d96a3');
+  p.flush();
+  return { canvas: c, ax: 5, ay: 24 };
+}
+
+/** Caixa de correio com bandeirinha. */
+function mailboxSprite(seed: number): PropSprite {
+  const [c, ctx] = makeCanvas(10, 17);
+  const p = new Painter(ctx, 10, 17);
+  for (let y = 9; y < 16; y++) {
+    p.set(4, y, '#6b4a32');
+    p.set(5, y, '#4a3222');
+  }
+  for (let y = 4; y < 10; y++) {
+    for (let x = 1; x < 9; x++) p.set(x, y, y === 4 ? '#3f7fd8' : y === 9 ? '#2c5ea6' : '#4a5468');
+  }
+  p.set(2, 6, '#9cc7ec');
+  p.set(2, 7, '#9cc7ec');
+  p.set(8, 5, '#e8574a');
+  p.set(8, 4, '#e8574a');
+  p.set(9, 4, '#e8574a');
+  p.flush();
+  return { canvas: c, ax: 5, ay: 16 };
+}
+
+/** Hidrante vermelho. */
+function hydrantSprite(seed: number): PropSprite {
+  const [c, ctx] = makeCanvas(8, 13);
+  const p = new Painter(ctx, 8, 13);
+  for (let y = 3; y < 12; y++) {
+    for (let x = 2; x < 7; x++) p.set(x, y, x === 2 ? '#f08a80' : x === 6 ? '#a83a33' : '#e8574a');
+  }
+  for (let x = 3; x < 6; x++) p.set(x, 2, '#e8574a');
+  p.set(1, 5, '#c94a3f');
+  p.set(1, 6, '#a83a33');
+  p.set(7, 5, '#c94a3f');
+  p.set(7, 6, '#a83a33');
+  p.set(2, 11, '#8d96a3');
+  p.set(6, 11, '#8d96a3');
+  p.flush();
+  return { canvas: c, ax: 4, ay: 12 };
+}
+
+/** Bicicleta apoiada (vista lateral). */
+function bicycleSprite(seed: number): PropSprite {
+  const [c, ctx] = makeCanvas(22, 15);
+  const p = new Painter(ctx, 22, 15);
+  const line = (x0: number, y0: number, x1: number, y1: number, col: string) => {
+    let x = x0;
+    let y = y0;
+    const dx = Math.abs(x1 - x0);
+    const dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      p.set(x, y, col);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        x += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        y += sy;
+      }
+    }
+  };
+  const wheel = (cx: number) => {
+    for (let a = 0; a < 360; a += 8) {
+      p.set(Math.round(cx + Math.cos((a * Math.PI) / 180) * 5), Math.round(10 + Math.sin((a * Math.PI) / 180) * 5), '#2e3648');
+    }
+    p.set(cx, 10, '#8d96a3');
+  };
+  wheel(5);
+  wheel(17);
+  line(5, 10, 10, 5, '#e8574a');
+  line(10, 5, 15, 10, '#e8574a');
+  line(5, 10, 15, 10, '#c94a3f');
+  line(10, 5, 13, 4, '#c94a3f');
+  line(13, 4, 14, 3, '#2e3648');
+  p.set(9, 4, '#2e3648');
+  p.set(10, 3, '#2e3648');
+  p.set(14, 2, '#2e3648');
+  p.flush();
+  return { canvas: c, ax: 11, ay: 15 };
+}
+
+/** Toalha de piquenique xadrez com cestinha. */
+function picnicSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const [c, ctx] = makeCanvas(20, 13);
+  const p = new Painter(ctx, 20, 13);
+  for (let y = 2; y < 12; y++) {
+    for (let x = 2; x < 18; x++) {
+      const chk = ((x >> 1) + (y >> 1)) % 2;
+      p.set(x, y, chk ? '#e8574a' : '#f6efe2');
+    }
+  }
+  // cestinha
+  for (let y = 5; y < 10; y++) for (let x = 13; x < 17; x++) p.set(x, y, y === 5 ? '#b07a54' : '#8a6243');
+  p.set(14, 4, '#b07a54');
+  p.set(15, 4, '#8a6243');
+  // frutinhas
+  p.set(5, 6, '#c94a3f');
+  p.set(7, 8, '#f2c14e');
+  p.set(9, 5, '#9b7be0');
+  p.flush();
+  return { canvas: c, ax: 10, ay: 11 };
+}
+
+/** Plaquinha de madeira. */
+function signSprite(seed: number): PropSprite {
+  const [c, ctx] = makeCanvas(12, 19);
+  const p = new Painter(ctx, 12, 19);
+  for (let y = 9; y < 18; y++) {
+    p.set(5, y, '#6b4a32');
+    p.set(6, y, '#4a3222');
+  }
+  for (let y = 2; y < 10; y++) {
+    for (let x = 1; x < 11; x++) p.set(x, y, y === 2 || x === 1 ? '#b07a54' : '#c99668');
+  }
+  p.set(3, 5, '#5b3c25');
+  p.set(5, 5, '#5b3c25');
+  p.set(7, 5, '#5b3c25');
+  p.set(3, 7, '#5b3c25');
+  p.set(6, 7, '#5b3c25');
+  p.set(8, 7, '#5b3c25');
+  p.flush();
+  return { canvas: c, ax: 6, ay: 18 };
+}
+
+/** Lago grande de jardim (234×150) com borda de pedra, vitórias-régias e juncos. */
+function pondSprite(seed: number): PropSprite {
+  const rng = mulberry32(seed);
+  const W = 234;
+  const H = 150;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = new Painter(ctx, W, H);
+  const cx = W / 2;
+  const cy = H / 2;
+  const rx = W / 2 - 3;
+  const ry = H / 2 - 4;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+      if (d > 1) continue;
+      if (d > 0.8) {
+        const edge = d > 0.92 ? '#6b7385' : '#aab3bd';
+        p.set(x, y, edge);
+        continue;
+      }
+      const n = rng();
+      p.set(x, y, n < 0.04 ? '#79dccf' : n < 0.1 ? '#2c5ea6' : n < 0.5 ? '#3a7fbf' : '#2f6fa8');
+    }
+  }
+  // ondulações
+  for (let i = 0; i < 18; i++) {
+    const wx = 42 + Math.floor(rng() * 144);
+    const wy = 48 + Math.floor(rng() * 54);
+    p.set(wx, wy, '#9cc7ec');
+    p.set(wx + 3, wy, '#9cc7ec');
+    p.set(wx + 6, wy, '#79b6df');
+  }
+  // vitórias-régias
+  for (let i = 0; i < 21; i++) {
+    const lx = 54 + Math.floor(rng() * 126);
+    const ly = 42 + Math.floor(rng() * 60);
+    p.set(lx, ly, '#3f8550');
+    p.set(lx + 3, ly, '#5aa45d');
+    p.set(lx, ly + 3, '#4b8a45');
+    if (rng() < 0.5) p.set(lx, ly - 3, '#f28fb0');
+  }
+  // juncos na borda
+  for (const [jx, jy] of [[33, 36], [192, 48], [168, 117], [60, 111], [210, 90]] as const) {
+    p.set(jx, jy, '#356b3c');
+    p.set(jx, jy - 3, '#4b8a45');
+    p.set(jx, jy - 6, '#6aa956');
+    p.set(jx + 3, jy - 9, '#8a5a3c');
+  }
+  p.flush();
+  return { canvas: c, ax: cx, ay: Math.round(H * 0.72) };
+}
+
 export function propSprite(prop: ExteriorProp): PropSprite {
   const key = prop.kind === 'lamp' || prop.kind === 'bench' || prop.kind === 'totem' ? prop.kind : `${prop.kind}:${prop.seed % 7}`;
   let s = cache.get(key);
@@ -328,6 +651,9 @@ export function propSprite(prop: ExteriorProp): PropSprite {
   switch (prop.kind) {
     case 'tree':
       s = treeSprite(prop.seed % 7);
+      break;
+    case 'blossom':
+      s = blossomTreeSprite(prop.seed % 7);
       break;
     case 'pine':
       s = pineSprite(prop.seed % 7);
@@ -355,6 +681,42 @@ export function propSprite(prop: ExteriorProp): PropSprite {
       break;
     case 'totem':
       s = totemSprite();
+      break;
+    case 'tuft':
+      s = tuftSprite(prop.seed % 7);
+      break;
+    case 'wildflowers':
+      s = wildflowersSprite(prop.seed % 7);
+      break;
+    case 'mushroom':
+      s = mushroomSprite(prop.seed % 7);
+      break;
+    case 'stump':
+      s = stumpSprite(prop.seed % 7);
+      break;
+    case 'pebbles':
+      s = pebblesSprite(prop.seed % 7);
+      break;
+    case 'birdhouse':
+      s = birdhouseSprite(prop.seed % 7);
+      break;
+    case 'mailbox':
+      s = mailboxSprite(prop.seed % 7);
+      break;
+    case 'hydrant':
+      s = hydrantSprite(prop.seed % 7);
+      break;
+    case 'bicycle':
+      s = bicycleSprite(prop.seed % 7);
+      break;
+    case 'picnic':
+      s = picnicSprite(prop.seed % 7);
+      break;
+    case 'sign':
+      s = signSprite(prop.seed % 7);
+      break;
+    case 'pond':
+      s = pondSprite(prop.seed % 7);
       break;
     default:
       // 'paving' e outros tipos desenhados pelo próprio renderer

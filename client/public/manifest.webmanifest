@@ -1,7 +1,7 @@
 {
-  "name": "Habblaud",
-  "short_name": "Habblaud",
-  "description": "O escritório dos seus agentes: quem trabalha, quem precisa de você e o que foi entregue.",
+  "name": "FX Intelligence",
+  "short_name": "FX Control",
+  "description": "Escritório visual para acompanhar e coordenar agentes locais.",
   "lang": "pt-BR",
   "start_url": "/?app=1",
   "scope": "/",

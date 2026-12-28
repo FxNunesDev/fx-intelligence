@@ -4,6 +4,7 @@ import type { AppearanceParts } from '../../../../shared/appearance';
 import type { AgentInfo, OfficeSnapshot, RoomInfo, ShellJob } from '../../../../shared/types';
 import type { Appearance, ArtModule, RoomTheme } from '../../art/api';
 import { DEFAULT_WORLD_OPTIONS } from '../api';
+import { coreCols } from '../constants';
 import type { Character } from './character';
 import { SHELL_DONE_TOOL, Sim } from './sim';
 
@@ -91,6 +92,18 @@ function newSim(): Sim {
 }
 
 describe('simulação do escritório', () => {
+  it('mostra somente tarefas remotas presentes e separa postos por computador', () => {
+    const sim = newSim();
+    const tasks = ['starting', 'working', 'waiting', 'idle', 'failed', 'interrupted'].map(state =>
+      ({ id: state, title: state, project: 'P', state }));
+    sim.setFxWorkers([
+      { id: 'pc1', name: 'PC 1', coreRoomId: 'core:recepcao', online: true, tasks },
+      { id: 'pc2', name: 'PC 2', coreRoomId: 'core:recepcao', online: false, tasks },
+    ]);
+    sim.applySnapshot(snap([], []), T0);
+    expect([...sim.chars.keys()].sort()).toEqual(['fx-agent:pc1:starting', 'fx-agent:pc1:waiting', 'fx-agent:pc1:working']);
+    expect(sim.chars.get('fx-agent:pc1:waiting')?.info.status).toBe('waiting');
+  });
   it('carga inicial: quem trabalha já está sentado digitando, sala acesa', () => {
     const sim = newSim();
     const clock = { now: T0 };
@@ -483,7 +496,7 @@ describe('salas sem buracos', () => {
     const clock = { now: T0 };
     sim.applySnapshot(snap([room('/c', 8), room('/a', 0), room('/b', 3)], [agent('ana', '/a', 'working'), agent('bia', '/b', 'working'), agent('caio', '/c', 'working')]), clock.now);
     expect(['/a', '/b', '/c'].map((id) => sim.rooms.get(id)!.slot)).toEqual([0, 1, 2]);
-    expect(sim.building.cols).toBe(4);
+    expect(sim.building.cols).toBe(coreCols() + 2);
   });
 
   it('terminal fechou: a sala mais distante se muda para a vaga, o pessoal vai andando e o prédio encolhe', () => {
@@ -497,7 +510,7 @@ describe('salas sem buracos', () => {
     const caio = sim.chars.get('caio')!;
     const homeBefore = caio.homeSpot;
     expect(c.slot).toBe(2);
-    expect(sim.building.cols).toBe(4);
+    expect(sim.building.cols).toBe(coreCols() + 2);
 
     // a sessão da sala /b fecha: bia vai embora e a sala é desmontada
     sim.applySnapshot(snap([room('/a', 0), room('/c', 2)], [agents[0], agent('bia', '/b', 'offline'), agents[2], agents[3]], 2), clock.now);
@@ -530,8 +543,8 @@ describe('salas sem buracos', () => {
     expect(c.lightOn).toBe(true);
     // o endereço antigo esvaziou, apagou e foi desmontado; o prédio voltou a ter uma coluna de salas
     expect(sim.rooms.has(ghost!.id)).toBe(false);
-    run(sim, clock, 10, () => sim.building.cols === 3);
-    expect(sim.building.cols).toBe(3);
+    run(sim, clock, 10, () => sim.building.cols === coreCols() + 1);
+    expect(sim.building.cols).toBe(coreCols() + 1);
     // davi (ocioso, talvez passeando) também tem o lugar dele na sala nova
     expect(c.layout.spots.some((p) => p.id === sim.chars.get('davi')!.homeSpot)).toBe(true);
   });
@@ -551,8 +564,8 @@ describe('salas sem buracos', () => {
     });
     expect(moved).toBe(false);
     expect(sim.rooms.has('/c')).toBe(false);
-    run(sim, clock, 5, () => sim.building.cols === 3);
-    expect(sim.building.cols).toBe(3);
+    run(sim, clock, 5, () => sim.building.cols === coreCols() + 1);
+    expect(sim.building.cols).toBe(coreCols() + 1);
   });
 
   it('abre e fecha ao acaso (inclusive no meio de uma mudança): ninguém se teletransporta e no fim não sobra buraco', () => {
@@ -610,8 +623,8 @@ describe('salas sem buracos', () => {
     expect([...sim.rooms.keys()].sort()).toEqual([...open.keys()].sort());
     expect(slots).toEqual(slots.map((_, i) => i));
     expect([...sim.rooms.values()].some((r) => r.ghost)).toBe(false);
-    run(sim, clock, 20, () => sim.building.cols === 2 + Math.ceil(open.size / 2));
-    expect(sim.building.cols).toBe(2 + Math.ceil(open.size / 2));
+    run(sim, clock, 20, () => sim.building.cols === coreCols() + Math.ceil(open.size / 2));
+    expect(sim.building.cols).toBe(coreCols() + Math.ceil(open.size / 2));
     expect(maxStep).toBeLessThan(12);
   });
 

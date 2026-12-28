@@ -51,6 +51,8 @@ export class Character {
   missingSince: number | null = null;
   /** Próximo passeio do ocioso (ms epoch). */
   nextOutingAt = 0;
+  /** Vai descansar na sala comum quando o trabalho encerrar; volta ao posto ao receber trabalho. */
+  restAfterTask = false;
   /** Roda de que participa (ou a caminho dela). */
   gathering: Gathering | null = null;
   /** Quem espera um shell: próxima tentativa de entrar numa roda (ms epoch; 0 = agendar). */
@@ -123,6 +125,7 @@ export class Character {
     this.info = info;
     this.appearance = appearance;
     this.roomId = info.roomId;
+    this.restAfterTask = info.status === 'idle' && info.activity?.kind === 'done';
     this.rng = mulberry32((info.seed ^ 0x9e3779b9) >>> 0);
     // derivados de outro gerador para não alterar a sequência de sorteios do comportamento
     const r = mulberry32((info.seed ^ 0x51ed27a3) >>> 0);
