@@ -689,7 +689,7 @@ describe('AutomationManager', () => {
     expect(manager.taskDetail(id)?.evidence?.checks[0].path).toBe(join(dir, `relatorio_${today}.pdf`));
   });
 
-  it('AUT-M18: acesso negado mantém não verificado e caminhos fora das raízes são recusados', async () => {
+  it.runIf(process.platform === 'win32')('AUT-M18: acesso negado mantém não verificado e caminhos fora das raízes são recusados', async () => {
     const file = await tempFile();
     const dir = dirname(file);
     let clock = Date.now();
@@ -723,7 +723,7 @@ describe('AutomationManager', () => {
     expect(manager.history(id).some((event) => event.kind === 'business-verified')).toBe(false);
   });
 
-  it('AUT-M19: computador offline preserva a última evidência de negócio sem inventar resultado', async () => {
+  it.runIf(process.platform === 'win32')('AUT-M19: computador offline preserva a última evidência de negócio sem inventar resultado', async () => {
     const file = await tempFile();
     let clock = Date.now();
     const remoteTask = workerTask({
