@@ -6,18 +6,18 @@ import type { SessionCommand } from './types';
 
 /** Tamanho máximo de uma mensagem (caracteres). */
 export const MESSAGE_MAX = 20_000;
-/** `Activity.tool` da atividade "Mensagem pelo Habblaud" (não é uma ferramenta do agente: é o seu texto entrando). */
-export const MESSAGE_TOOL = 'HabblaudMessage';
+/** `Activity.tool` da atividade "Mensagem pelo FX Intelligence" (não é uma ferramenta do agente: é o seu texto entrando). */
+export const MESSAGE_TOOL = 'FXIntelligenceMessage';
 /** Detalhe da atividade: o começo do texto, mascarado e cortado (o texto inteiro vai só para a sessão). */
 const DETAIL_MAX = 300;
 
 /**
- * Atividade "Mensagem pelo Habblaud" de uma mensagem entregue à sessão (entrou nela ou na fila dela: não quer dizer
+ * Atividade "Mensagem pelo FX Intelligence" de uma mensagem entregue à sessão (entrou nela ou na fila dela: não quer dizer
  * que o agente já leu).
  */
 export function describeMessage(text: string): ActivityDescription & { tool: string } {
   const detail = maskedCut(text, DETAIL_MAX);
-  return { kind: 'communicate', icon: '✉️', text: tr('Mensagem pelo Habblaud'), tool: MESSAGE_TOOL, ...(detail ? { detail } : {}) };
+  return { kind: 'communicate', icon: '✉️', text: tr('Mensagem pelo FX Intelligence'), tool: MESSAGE_TOOL, ...(detail ? { detail } : {}) };
 }
 
 /** Um comando de barra: o nome sem a barra e o que veio depois dele. */
@@ -27,8 +27,8 @@ export interface SlashCommand {
 }
 
 /**
- * Mensagem que é um comando de barra (`/compact`, `/model opus`), lida como o plugin habblaud-mensagens a lê
- * (mod/habblaud-mensagens/hooks/register.ts, parseCommand): a barra é o primeiro caractere, o nome vai até o primeiro
+ * Mensagem que é um comando de barra (`/compact`, `/model opus`), lida como o plugin fx-intelligence-mensagens a lê
+ * (mod/fx-intelligence-mensagens/hooks/register.ts, parseCommand): a barra é o primeiro caractere, o nome vai até o primeiro
  * espaço e o resto são os argumentos.
  */
 export function slashCommandOf(text: string): SlashCommand | undefined {

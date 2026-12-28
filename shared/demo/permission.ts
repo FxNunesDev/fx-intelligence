@@ -1,6 +1,6 @@
 // Pedidos de permissão (e perguntas) fictícios do modo demonstração (responder pelo escritório sem sessões reais),
 // do Claude Code e do Codex (só aprovação, sem "sempre permitir"; pelo hook, com prazo, ou pelo canal paralelo).
-// Puro: usado pelo simulador no servidor (HABBLAUD_DEMO=1) e no navegador (?mock=1).
+// Puro: usado pelo simulador no servidor (FX_DEMO=1) e no navegador (?mock=1).
 import type { CodexDecision, PermissionRequestInfo } from '../types';
 import { describeTool } from '../activity';
 import { explainForLayperson } from '../explain';
@@ -145,7 +145,7 @@ export function demoPermission(id: string, src: DemoPermissionSource, rng: () =>
 }
 
 /**
- * Quanto o "hook" do Codex espera pela decisão do escritório (HABBLAUD_CODEX_PERMISSION_TIMEOUT, padrão 25 s). Depois
+ * Quanto o "hook" do Codex espera pela decisão do escritório (FX_CODEX_PERMISSION_TIMEOUT, padrão 25 s). Depois
  * disso o Codex segue o fluxo normal e a aprovação aparece no terminal.
  */
 export const DEMO_CODEX_PERMISSION_MS = 25_000;
@@ -166,7 +166,7 @@ export function demoPatchText(file: string, lines: readonly string[], add = fals
 /** Canal paralelo: as decisões que o app-server oferece num apply_patch (fileChange). */
 const DEMO_PATCH_DECISIONS: readonly CodexDecision[] = ['accept', 'acceptForSession', 'decline', 'cancel'];
 /**
- * Canal paralelo: num comando, o Codex oferece a emenda de execpolicy no lugar do "nesta sessão", e o Habblaud só
+ * Canal paralelo: num comando, o Codex oferece a emenda de execpolicy no lugar do "nesta sessão", e o FX Intelligence só
  * conhece as quatro decisões (a emenda fica de fora).
  */
 const DEMO_COMMAND_DECISIONS: readonly CodexDecision[] = ['accept', 'decline', 'cancel'];

@@ -6,12 +6,12 @@
 //
 // Regras de risco:
 // - baixo: ler; gravar ou editar dentro do projeto da sessão, no caderno interno do Claude Code (~/.claude*), do
-//   Codex (~/.codex*) ou do Habblaud (~/.habblaud); rodar testes, build, lint e scripts do projeto;
+//   Codex (~/.codex*) ou do FX Intelligence (~/.fx-intelligence); rodar testes, build, lint e scripts do projeto;
 // - médio: comando que cria ou altera fora do projeto, instalar pacote, git commit/push/pull, acesso à rede, nuvem,
 //   encerrar programas, ferramentas MCP que mudam algo;
 // - alto: apagar (rm, git reset --hard, git clean, force push, DROP/DELETE/TRUNCATE), sudo, mandar mensagem ou
 //   e-mail a alguém, dinheiro, mexer em chaves e senhas (~/.ssh, .env, credenciais), baixar e executar da internet.
-// Código puro (shared/): usado pelo servidor ao registrar o pedido e pelo modo demonstração; HABBLAUD_EXPLICAR=claude
+// Código puro (shared/): usado pelo servidor ao registrar o pedido e pelo modo demonstração; FX_EXPLICAR=claude
 // (server/permissions/explain-claude.ts) só refina o texto por cima disto e nunca abaixa o risco.
 import { basename, maskSecrets, shellWords, splitShell, truncate } from './activity';
 import { tr } from './i18n';
@@ -65,7 +65,7 @@ function plain(risk: PlainRisk, what: string, why: string, context?: string): Pl
 // ------------------------------------------------------------------ lugares
 
 /** Onde um caminho cai, do ponto de vista de quem aprova. */
-export type Zone = 'project' | 'claude' | 'codex' | 'habblaud' | 'temp' | 'secrets' | 'home' | 'system' | 'unknown';
+export type Zone = 'project' | 'claude' | 'codex' | 'fx-intelligence' | 'temp' | 'secrets' | 'home' | 'system' | 'unknown';
 
 export interface Place {
   zone: Zone;
@@ -147,7 +147,8 @@ export function describePlace(rawPath: string, ctx: ExplainContext): Place {
     const top = inHome.split('/')[0] ?? '';
     if (/^\.claude/.test(top)) return at('claude', tr('no caderno interno do Claude Code (~/{0})', [top]), tr('o caderno interno do Claude Code (~/{0})', [top]));
     if (/^\.codex/.test(top)) return at('codex', tr('no caderno interno do Codex (~/{0})', [top]), tr('o caderno interno do Codex (~/{0})', [top]));
-    if (top === '.habblaud') return at('habblaud', tr('nas anotações do Habblaud (~/.habblaud)'), tr('as anotações do Habblaud (~/.habblaud)'));
+    if (top === '.fx-intelligence') return at('fx-intelligence', tr('nas anotações do FX Intelligence (~/.fx-intelligence)'), tr('as anotações do FX Intelligence (~/.fx-intelligence)'));
+    if (top === '.fx-intelligence') return at('fx-intelligence', tr('nas anotações do FX Intelligence (~/.fx-intelligence)'), tr('as anotações do FX Intelligence (~/.fx-intelligence)'));
     if (!top) return at('home', tr('na pasta pessoal da sua conta'), tr('a pasta pessoal da sua conta'));
     const known = HOME_FOLDERS[top];
     if (known) return at('home', ...known());
@@ -173,7 +174,7 @@ function writeRisk(place: Place): PlainRisk {
     case 'project':
     case 'claude':
     case 'codex':
-    case 'habblaud':
+    case 'fx-intelligence':
     case 'temp':
       return 'baixo';
     case 'secrets':
@@ -192,8 +193,8 @@ function writeWhy(place: Place, verb: string): string {
     case 'claude':
     case 'codex':
       return tr('Risco baixo: é a pasta interna da ferramenta, não mexe nos seus projetos.');
-    case 'habblaud':
-      return tr('Risco baixo: só as anotações do Habblaud.');
+    case 'fx-intelligence':
+      return tr('Risco baixo: só as anotações do FX Intelligence.');
     case 'temp':
       return tr('Risco baixo: pasta temporária, que o sistema limpa sozinho.');
     case 'secrets':
@@ -588,7 +589,7 @@ function describeSeg(seg: Seg, ctx: ExplainContext, whole: string): CmdView {
     const script = args.find((a) => /[./]/.test(a) && !/^\d+(\.\d+)*$/.test(a));
     if (script) {
       const p = describePlace(script, ctx);
-      const ok = p.zone === 'project' || p.zone === 'temp' || p.zone === 'claude' || p.zone === 'habblaud';
+      const ok = p.zone === 'project' || p.zone === 'temp' || p.zone === 'claude' || p.zone === 'fx-intelligence';
       return mk(ok ? 'baixo' : 'medio', tr('executar o script {0} {1}', [fileName(script) || safe(script, 40), p.label]), ok ? tr('Risco baixo: script do próprio projeto.') : tr('Risco médio: script de fora do projeto.'));
     }
     return mk('medio', tr('executar um trecho de código ({0}) no terminal', [prog]), tr('Risco médio: código escrito na hora; os detalhes técnicos mostram o que faz.'));
@@ -597,7 +598,7 @@ function describeSeg(seg: Seg, ctx: ExplainContext, whole: string): CmdView {
     const p = describePlace(words[0], ctx);
     return mk(p.zone === 'project' ? 'baixo' : 'medio', tr('executar o script {0} {1}', [fileName(words[0]) || prog, p.label]), p.zone === 'project' ? tr('Risco baixo: script do próprio projeto.') : tr('Risco médio: script de fora do projeto.'));
   }
-  return mk('medio', tr('rodar o programa {0} no terminal', [safe(prog, 24)]), tr('Risco médio: comando que o Habblaud não reconhece; veja os detalhes técnicos.'));
+  return mk('medio', tr('rodar o programa {0} no terminal', [safe(prog, 24)]), tr('Risco médio: comando que o FX Intelligence não reconhece; veja os detalhes técnicos.'));
 }
 
 const VERBS_EN: Record<string, string> = {
@@ -647,7 +648,7 @@ export function explainCommand(command: string, description: string | undefined,
   const says = agentSays(description);
   if (!segs.length) {
     const what = tr('O agente quer rodar um comando no terminal.');
-    return plain('medio', says ? `${what} ${says}` : what, tr('Risco médio: o Habblaud não conseguiu ler o comando; veja os detalhes técnicos.'));
+    return plain('medio', says ? `${what} ${says}` : what, tr('Risco médio: o FX Intelligence não conseguiu ler o comando; veja os detalhes técnicos.'));
   }
   // `curl … | sh`: o download faz parte do "baixar e executar"; não conta como outro comando.
   const feeders = new Set(segs.map((s) => (s.pipedFrom && /^(curl|wget|fetch)$/.test(s.pipedFrom.prog) && (SHELLS.has(s.prog) || /^(node|python3?|perl|ruby)$/.test(s.prog)) ? s.pipedFrom : undefined)).filter(Boolean));
@@ -715,7 +716,7 @@ export function explainForLayperson(tool: string, rawInput: unknown, ctx: Explai
   try {
     return explain(tool, rawInput, ctx);
   } catch {
-    return plain('medio', tr('O agente quer usar a ferramenta {0}.', [safe(tool, 40)]), tr('Risco médio: o Habblaud não conseguiu ler o pedido; veja os detalhes técnicos.'));
+    return plain('medio', tr('O agente quer usar a ferramenta {0}.', [safe(tool, 40)]), tr('Risco médio: o FX Intelligence não conseguiu ler o pedido; veja os detalhes técnicos.'));
   }
 }
 
@@ -741,12 +742,12 @@ function explain(tool: string, rawInput: unknown, ctx: ExplainContext): PlainExp
     case 'Edit':
     case 'MultiEdit':
     case 'NotebookEdit': {
-      if (!place) return withCtx(plain('medio', tr('O agente quer alterar um arquivo.'), tr('Risco médio: o Habblaud não sabe qual arquivo.')));
+      if (!place) return withCtx(plain('medio', tr('O agente quer alterar um arquivo.'), tr('Risco médio: o FX Intelligence não sabe qual arquivo.')));
       const risk = writeRisk(place);
       return withCtx(plain(risk, tr('O agente quer alterar {0} {1}.', [fname ? tr('o arquivo {0}', [fname]) : tr('um arquivo'), place.label]), writeWhy(place, tr('editar'))));
     }
     case 'Write': {
-      if (!place) return withCtx(plain('medio', tr('O agente quer gravar um arquivo.'), tr('Risco médio: o Habblaud não sabe qual arquivo.')));
+      if (!place) return withCtx(plain('medio', tr('O agente quer gravar um arquivo.'), tr('Risco médio: o FX Intelligence não sabe qual arquivo.')));
       const risk = writeRisk(place);
       return withCtx(plain(risk, tr('O agente quer gravar {0} {1} (cria ou substitui o conteúdo).', [fname ? tr('o arquivo {0}', [fname]) : tr('um arquivo'), place.label]), writeWhy(place, tr('gravar'))));
     }
@@ -817,7 +818,7 @@ function explain(tool: string, rawInput: unknown, ctx: ExplainContext): PlainExp
     // Codex
     case 'apply_patch': {
       const files = patchFiles(str(input.command) || str(input.patch) || str(input.input));
-      if (!files.length) return withCtx(plain('medio', tr('O agente quer aplicar mudanças em arquivos (patch).'), tr('Risco médio: o Habblaud não sabe quais arquivos.')));
+      if (!files.length) return withCtx(plain('medio', tr('O agente quer aplicar mudanças em arquivos (patch).'), tr('Risco médio: o FX Intelligence não sabe quais arquivos.')));
       const places = files.map((f) => describePlace(f.path, ctx));
       const risk = worstRisk(...places.map(writeRisk), ...files.map((f) => (f.op === 'Delete' ? 'alto' : 'baixo') as PlainRisk));
       const verb = files.every((f) => f.op === 'Add') ? tr('criar') : files.every((f) => f.op === 'Delete') ? tr('apagar') : tr('alterar');
@@ -829,6 +830,6 @@ function explain(tool: string, rawInput: unknown, ctx: ExplainContext): PlainExp
       return withCtx(plain('medio', tr('O agente quer digitar numa janela de terminal que já está aberta.'), tr('Risco médio: o que ele digita pode responder a um programa em andamento.')));
     default:
       if (tool.startsWith('mcp__')) return withCtx(explainMcp(tool, input));
-      return withCtx(plain('medio', tr('O agente quer usar a ferramenta {0}.', [safe(tool, 40)]), tr('Risco médio: ferramenta que o Habblaud não conhece; veja os detalhes técnicos.')));
+      return withCtx(plain('medio', tr('O agente quer usar a ferramenta {0}.', [safe(tool, 40)]), tr('Risco médio: ferramenta que o FX Intelligence não conhece; veja os detalhes técnicos.')));
   }
 }
