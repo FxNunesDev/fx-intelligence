@@ -3,8 +3,18 @@ dist/
 .DS_Store
 *.log
 .env
+.env.*
 docker-compose.override.yml
 scripts/assets/.cache/
+
+# Dados operacionais e artefatos locais (uso, credenciais, auditoria, backups)
+data/
+logs/
+backups/
+diagnostics/
+.fx-*/
+.release-*/
+.fx-validation-*/
 
 # Configurações locais do Claude Code e caches de geração
 .claude/
