@@ -1,7 +1,7 @@
 // Serviço da Sala de Reunião: convocação validada, orquestração limitada no servidor,
 // custo/autorização, registro de propostas/divergências/decisões/ata e encaminhamento humano.
 import { randomBytes } from 'node:crypto';
-import { basename } from 'node:path';
+import { basename } from '../../shared/activity';
 import type { DirectorRecord } from '../directors/store';
 import { knowledgeModelDestination, type KnowledgeContextResponse, type KnowledgeStatus } from '../../shared/knowledge';
 import type { SpecialistProfile } from '../../shared/specialists';
