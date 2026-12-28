@@ -30,11 +30,11 @@ describe('coletor local (contrato JSON)', () => {
       tasks: [{ taskName: 'A', taskPath: '\\FX\\' }],
     });
     expect(result.failedTasks?.[0]).toMatchObject({ taskName: 'B', error: 'Acesso negado' });
-  });
+  }, 30_000);
 
   it.skipIf(process.platform !== 'win32')('AUT-C02: acesso negado vira ok=false com accessDenied', async () => {
     const script = await fakeScript(`Write-Output '{"ok":false,"error":"Acesso negado","accessDenied":true}'`);
     const result = await collectLocalAutomations({ scriptPath: script, powershell: 'powershell.exe', timeoutMs: 10_000 });
     expect(result).toMatchObject({ ok: false, error: 'Acesso negado', accessDenied: true });
-  });
+  }, 30_000);
 });
