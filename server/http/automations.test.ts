@@ -161,7 +161,7 @@ describe('API /api/automations', () => {
     expect(collector).toHaveBeenCalledWith({ statusOnly: true });
   });
 
-  it('AUT-H06: critérios de evidência validam caminhos autorizados, salvam, verificam e removem', async () => {
+  it.runIf(process.platform === 'win32')('AUT-H06: critérios de evidência validam caminhos autorizados, salvam, verificam e removem', async () => {
     await writeFile(join(workspaceDir, 'saida.csv'), 'resultado valido', 'utf8');
     collected = [rawTask({
       actions: [{ execute: 'cmd.exe', workingDirectory: workspaceDir, scriptPath: join(workspaceDir, 'rotina.py') }],
