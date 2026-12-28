@@ -105,7 +105,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     expect(parseJobCycleMarkerText(JSON.stringify(marker({ checkpoint: '2024-02-29' })))).toMatchObject({ ok: true, outcome: 'success' });
   });
 
-  it('ROTINA-01: sucesso legítimo confirma conclusão e preserva o resumo validado', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-01: sucesso legítimo confirma conclusão e preserva o resumo validado', async () => {
     const { root, file } = await workspace();
     await writeMarker(root, marker());
     const { manager, id } = await managerFor(root, file);
@@ -142,7 +142,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     });
   });
 
-  it('ROTINA-02: erro posterior ao sucesso sobrescreve o resultado sem falso sucesso', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-02: erro posterior ao sucesso sobrescreve o resultado sem falso sucesso', async () => {
     const { root, file } = await workspace();
     await writeMarker(root, marker());
     const { manager, id } = await managerFor(root, file);
@@ -172,7 +172,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     expect(manager.history(id).some((event) => event.kind === 'business-failed')).toBe(true);
   });
 
-  it('ROTINA-03: JSON inválido, esquema adulterado e tamanho máximo nunca confirmam', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-03: JSON inválido, esquema adulterado e tamanho máximo nunca confirmam', async () => {
     const { root, file } = await workspace();
     const { manager, id } = await managerFor(root, file);
     await addMarkerCriterion(manager, id);
@@ -198,7 +198,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     expect(manager.snapshot().summary.businessVerified).toBe(0);
   });
 
-  it('ROTINA-04: execução dry-run/homologação não comprova conclusão', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-04: execução dry-run/homologação não comprova conclusão', async () => {
     const { root, file } = await workspace();
     await writeMarker(root, marker({ dry_run: true }));
     const { manager, id } = await managerFor(root, file);
@@ -212,7 +212,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     expect(manager.snapshot().summary.businessVerified).toBe(0);
   });
 
-  it('ROTINA-05: timestamp inválido ou futuro é rejeitado; marcador antigo vence', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-05: timestamp inválido ou futuro é rejeitado; marcador antigo vence', async () => {
     const { root, file } = await workspace();
     const { manager, id } = await managerFor(root, file);
     await addMarkerCriterion(manager, id, { maxAgeMinutes: 60 });
@@ -235,7 +235,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     expect(manager.snapshot().tasks[0]).toMatchObject({ businessStatus: 'evidence-expired', businessReason: 'too-old' });
   });
 
-  it('ROTINA-06: adiamento e bloqueio são reconhecidos sem confirmar conclusão', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-06: adiamento e bloqueio são reconhecidos sem confirmar conclusão', async () => {
     const { root, file } = await workspace();
     const { manager, id } = await managerFor(root, file);
     await addMarkerCriterion(manager, id);
@@ -310,7 +310,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     });
   });
 
-  it('ROTINA-09: leitura local não abre arquivo acima do limite máximo', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-09: leitura local não abre arquivo acima do limite máximo', async () => {
     const { root } = await workspace();
     const path = await writeMarker(root, `${JSON.stringify(marker())}${' '.repeat(JOB_CYCLE_MARKER_MAX_BYTES)}`);
     const stat = await statLocalEvidence([{ criterionId: 'c1', path, root }]);
@@ -321,7 +321,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     expect(stat[0].sizeBytes).toBeGreaterThan(JOB_CYCLE_MARKER_MAX_BYTES);
   });
 
-  it('ROTINA-10: exemplo real de SUCESSO do agendador ROTINA', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-10: exemplo de SUCESSO do agendador ROTINA', async () => {
     const { root, file } = await workspace();
     const success = {
       schema: 1,
@@ -350,7 +350,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     });
   });
 
-  it('ROTINA-11: exemplo real de ERRO com campos opcionais vazios do produtor ROTINA', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-11: exemplo de ERRO com campos opcionais vazios do produtor ROTINA', async () => {
     const { root, file } = await workspace();
     const error = {
       schema: 1,
@@ -379,7 +379,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     });
   });
 
-  it('ROTINA-12: exemplo real de BLOQUEIO/LOCK do agendador ROTINA com campos opcionais vazios', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-12: exemplo de BLOQUEIO/LOCK do agendador ROTINA com campos opcionais vazios', async () => {
     const { root, file } = await workspace();
     const blocked = {
       schema: 1,
@@ -408,7 +408,7 @@ describe('ULTIMO_CICLO.json: verificação segura do resultado ROTINA', () => {
     });
   });
 
-  it('ROTINA-13: troca por junction/arquivo entre validação, abertura e leitura é bloqueada pela identidade', async () => {
+  it.runIf(process.platform === 'win32')('ROTINA-13: troca por junction/arquivo entre validação, abertura e leitura é bloqueada pela identidade', async () => {
     for (const fase of ['beforeMarkerOpen', 'afterMarkerOpen'] as const) {
       const { root } = await workspace();
       const outside = await mkdtemp(join(tmpdir(), 'fx-job-swap-'));

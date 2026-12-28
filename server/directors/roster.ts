@@ -1,6 +1,6 @@
 // Lista de agentes entregue ao diretor. O agente fixo aparece sempre, com o estado real:
 // uma falha, cota esgotada ou Worker desconectado muda o estado dele, nunca o tira da lista.
-import { basename } from 'node:path';
+import { basename } from '../../shared/activity';
 import { parseEngineQuota, quotaTimeLabel } from '../../shared/engine-quota';
 import type { FixedAgentRecord } from '../fixed-agents';
 import type { WorkerTask } from '../workers/manager';

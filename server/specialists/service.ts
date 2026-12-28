@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { knowledgeModelDestination, type KnowledgeContextQuery, type KnowledgeContextResponse } from '../../shared/knowledge';
 import { needsSupplementalKnowledge } from '../../shared/knowledge-relevance';
-import { basename } from 'node:path';
+import { basename } from '../../shared/activity';
 import { modelPriceState, normalizeModelCost, type ModelPriceState } from '../../shared/model-normalize';
 import { taskSkillForRole } from '../../shared/task-skills';
 import {
